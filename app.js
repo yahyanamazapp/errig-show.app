@@ -385,6 +385,53 @@
       });
   }
 
+  /* ---------- Новости проекта ---------- */
+
+  function formatNewsDate(value) {
+    if (!value) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      var parts = value.split('-');
+      return parts[2] + '.' + parts[1] + '.' + parts[0];
+    }
+    return formatDateTime(value);
+  }
+
+  function renderNewsList(list) {
+    var wrap = $('#newsList');
+    var empty = $('#newsEmpty');
+    if (!wrap) return;
+    if (!list || !list.length) {
+      wrap.innerHTML = '';
+      if (empty) empty.hidden = false;
+      return;
+    }
+    if (empty) empty.hidden = true;
+    wrap.innerHTML = list.map(function (n) {
+      return '<article class="news-card">' +
+        (n.imageUrl ? '<img class="news-image" src="' + escapeHtml(n.imageUrl) + '" alt="" loading="lazy">' : '') +
+        '<div class="news-body">' +
+          '<span class="news-date">' + escapeHtml(formatNewsDate(n.date)) + '</span>' +
+          '<h3 class="news-title">' + escapeHtml(n.title) + '</h3>' +
+          '<p class="news-text">' + escapeHtml(n.text) + '</p>' +
+        '</div>' +
+        '</article>';
+    }).join('');
+  }
+
+  function fetchNews() {
+    if (typeof fetch !== 'function') return Promise.resolve();
+    return fetch('/api/news', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then(function (resp) {
+        return resp.ok ? resp.json() : null;
+      })
+      .then(function (data) {
+        renderNewsList(data && data.news ? data.news : []);
+      })
+      .catch(function () {
+        renderNewsList([]);
+      });
+  }
+
   /* ---------- Форма пожертвования ---------- */
 
   var overlay = $('#donateOverlay');
@@ -1006,12 +1053,14 @@
     fetchState();
     fetchReports();
     fetchWall();
+    fetchNews();
     openFromQuery();
     window.addEventListener('pageshow', function (e) {
       if (e.persisted) {
         fetchState();
         fetchReports();
         fetchWall();
+        fetchNews();
       }
     });
     document.addEventListener('visibilitychange', function () {
@@ -1019,6 +1068,7 @@
         fetchState();
         fetchReports();
         fetchWall();
+        fetchNews();
       }
     });
   }

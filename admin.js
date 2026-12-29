@@ -613,6 +613,184 @@
     });
   }
 
+  /* ---------- Новости ---------- */
+
+  var newsSubmitting = false;
+  var MAX_NEWS_IMAGE = 2 * 1024 * 1024;
+  var NEWS_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+  function todayInputValue() {
+    var d = new Date();
+    var m = d.getMonth() + 1;
+    var day = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' + m : m) + '-' + (day < 10 ? '0' + day : day);
+  }
+
+  function formatNewsDate(value) {
+    if (!value) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      var parts = value.split('-');
+      return parts[2] + '.' + parts[1] + '.' + parts[0];
+    }
+    return formatDateTime(value);
+  }
+
+  function loadAdminNews() {
+    fetch('/api/news', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then(function (resp) {
+        return resp.ok ? resp.json() : null;
+      })
+      .then(function (data) {
+        if (data) renderAdminNews(data.news || []);
+      })
+      .catch(function () {
+        /* ignore */
+      });
+  }
+
+  function renderAdminNews(list) {
+    var wrap = $('adminNews');
+    if (!wrap) return;
+    if (!list.length) {
+      wrap.innerHTML = '';
+      show('adminNewsEmpty', true);
+      return;
+    }
+    show('adminNewsEmpty', false);
+    wrap.innerHTML = list.map(function (n) {
+      var excerpt = String(n.text || '').replace(/\s+/g, ' ').trim();
+      if (excerpt.length > 160) excerpt = excerpt.slice(0, 160) + '…';
+      return '<div class="admin-report-item">' +
+        '<div class="admin-report-head">' +
+          '<strong>' + escapeHtml(n.title) + '</strong>' +
+          '<span class="tag">' + escapeHtml(formatNewsDate(n.date)) + '</span>' +
+        '</div>' +
+        (n.imageUrl ? '<div class="admin-report-meta">С изображением</div>' : '') +
+        '<div class="admin-report-meta">' + escapeHtml(excerpt) + '</div>' +
+        '<div class="admin-report-actions">' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-delete-news="' + escapeHtml(n.id) + '">Удалить</button>' +
+        '</div>' +
+        '</div>';
+    }).join('');
+  }
+
+  function resetNewsForm() {
+    var title = $('newsTitle');
+    if (title) title.value = '';
+    var text = $('newsText');
+    if (text) text.value = '';
+    var date = $('newsDate');
+    if (date) date.value = todayInputValue();
+    var image = $('newsImage');
+    if (image) image.value = '';
+    show('newsImageName', false);
+  }
+
+  function submitNews() {
+    if (newsSubmitting) return;
+    show('newsError', false);
+    show('newsResult', false);
+
+    var titleEl = $('newsTitle');
+    var textEl = $('newsText');
+    var dateEl = $('newsDate');
+    var imageEl = $('newsImage');
+    var title = titleEl ? titleEl.value.trim() : '';
+    var text = textEl ? textEl.value.trim() : '';
+    var date = dateEl ? dateEl.value : '';
+    var file = imageEl && imageEl.files && imageEl.files[0] ? imageEl.files[0] : null;
+
+    if (!title) {
+      setText('newsError', 'Укажите заголовок новости');
+      show('newsError', true);
+      return;
+    }
+    if (!text) {
+      setText('newsError', 'Напишите текст новости');
+      show('newsError', true);
+      return;
+    }
+    if (file) {
+      if (NEWS_IMAGE_TYPES.indexOf(file.type) === -1) {
+        setText('newsError', 'Изображение должно быть JPG, PNG или WebP');
+        show('newsError', true);
+        return;
+      }
+      if (file.size > MAX_NEWS_IMAGE) {
+        setText('newsError', 'Изображение больше 2 МБ');
+        show('newsError', true);
+        return;
+      }
+    }
+
+    newsSubmitting = true;
+    var btn = $('newsSubmit');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Публикуем…';
+    }
+
+    var imagePromise = file
+      ? readFileAsBase64(file).then(function (doc) {
+          return { name: doc.name, type: doc.type, data: doc.data };
+        })
+      : Promise.resolve(null);
+
+    imagePromise
+      .then(function (image) {
+        return adminRequest('POST', '/api/admin/news', {
+          title: title,
+          text: text,
+          date: date,
+          image: image
+        });
+      })
+      .then(function (result) {
+        newsSubmitting = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Опубликовать новость';
+        }
+        if (handleAuthFailure(result)) return;
+        if (!result.ok) {
+          setText('newsError', (result.data && result.data.error) || 'Не удалось опубликовать новость');
+          show('newsError', true);
+          return;
+        }
+        setText('newsResult', 'Новость опубликована — она уже видна в разделе «Новости» на главной.');
+        show('newsResult', true);
+        resetNewsForm();
+        loadAdminNews();
+      })
+      .catch(function (err) {
+        newsSubmitting = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Опубликовать новость';
+        }
+        setText('newsError', (err && err.message) || 'Не удалось связаться с сервером');
+        show('newsError', true);
+      });
+  }
+
+  function deleteNews(id, btn) {
+    if (!window.confirm('Удалить новость?')) return;
+    btn.disabled = true;
+    adminRequest('DELETE', '/api/admin/news/' + encodeURIComponent(id)).then(function (result) {
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) {
+        btn.disabled = false;
+        setText('newsError', (result.data && result.data.error) || 'Не удалось удалить новость');
+        show('newsError', true);
+        return;
+      }
+      loadAdminNews();
+    }).catch(function () {
+      btn.disabled = false;
+      window.alert('Не удалось связаться с сервером');
+    });
+  }
+
   /* ---------- Вход ---------- */
 
   function enterPanel() {
@@ -622,6 +800,7 @@
     loadReportsList();
     loadRequisites();
     loadDonations();
+    loadAdminNews();
   }
 
   function login() {
@@ -775,6 +954,33 @@
         var btn = target.closest('[data-confirm-donation]');
         if (!btn) return;
         confirmDonation(btn.getAttribute('data-confirm-donation'), btn);
+      });
+    }
+
+    var newsDate = $('newsDate');
+    if (newsDate && !newsDate.value) newsDate.value = todayInputValue();
+    var newsImage = $('newsImage');
+    if (newsImage) {
+      newsImage.addEventListener('change', function () {
+        var file = newsImage.files && newsImage.files[0] ? newsImage.files[0] : null;
+        if (file) {
+          setText('newsImageName', 'Выбрано: ' + file.name + ' · ' + formatFileSize(file.size));
+          show('newsImageName', true);
+        } else {
+          show('newsImageName', false);
+        }
+      });
+    }
+    var newsSubmit = $('newsSubmit');
+    if (newsSubmit) newsSubmit.addEventListener('click', submitNews);
+    var adminNews = $('adminNews');
+    if (adminNews) {
+      adminNews.addEventListener('click', function (e) {
+        var target = e.target;
+        if (!target || !target.closest) return;
+        var delBtn = target.closest('[data-delete-news]');
+        if (!delBtn) return;
+        deleteNews(delBtn.getAttribute('data-delete-news'), delBtn);
       });
     }
 

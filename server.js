@@ -25,7 +25,9 @@ const REPORTS_FILE = path.join(DATA_DIR, 'reports.json');
 const NOTIFICATIONS_FILE = path.join(DATA_DIR, 'notifications.json');
 const META_FILE = path.join(DATA_DIR, 'meta.json');
 const REQUISITES_FILE = path.join(DATA_DIR, 'requisites.json');
+const NEWS_FILE = path.join(DATA_DIR, 'news.json');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
+const NEWS_IMAGES_DIR = path.join(UPLOADS_DIR, 'news');
 
 const YOOKASSA_BASE = String(process.env.YOOKASSA_API_URL || 'https://api.yookassa.ru/v3').replace(/\/+$/, '');
 const RESEND_API_URL = 'https://api.resend.com/emails';
@@ -54,6 +56,8 @@ const DOC_TYPES = {
 };
 const MAX_DOC_SIZE = 4 * 1024 * 1024;
 const MAX_DOCS_PER_REPORT = 4;
+const NEWS_IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const MAX_NEWS_IMAGE = 2 * 1024 * 1024;
 
 function loadProjectData() {
   try {
@@ -151,6 +155,13 @@ let requisites = normalizeRequisites(readJsonFile(REQUISITES_FILE, null));
 
 function persistRequisites() {
   writeJsonFile(REQUISITES_FILE, requisites);
+}
+
+let news = readJsonFile(NEWS_FILE, []);
+if (!Array.isArray(news)) news = [];
+
+function persistNews() {
+  writeJsonFile(NEWS_FILE, news);
 }
 
 /* ---------- Вспомогательные функции ---------- */
@@ -1193,6 +1204,133 @@ function publicDonation(d) {
   };
 }
 
+/* ---------- Новости проекта ---------- */
+
+function publicNewsItem(n) {
+  return {
+    id: n.id,
+    date: n.date || n.createdAt,
+    createdAt: n.createdAt,
+    title: n.title,
+    text: n.text,
+    imageUrl: n.image && n.image.file ? '/api/news/' + encodeURIComponent(n.id) + '/image' : null
+  };
+}
+
+function sortedNews() {
+  return news.slice().sort(function (a, b) {
+    const da = String(a.date || a.createdAt || '');
+    const db = String(b.date || b.createdAt || '');
+    if (db !== da) return db.localeCompare(da);
+    return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  });
+}
+
+function handleNewsList(res) {
+  return json(res, 200, { news: sortedNews().map(publicNewsItem) });
+}
+
+function handleNewsImage(res, newsId) {
+  const item = news.find(function (n) { return n.id === newsId; });
+  if (!item || !item.image || !item.image.file) return json(res, 404, { error: 'Изображение не найдено' });
+  const filePath = path.join(NEWS_IMAGES_DIR, path.basename(item.image.file));
+  fs.readFile(filePath, function (err, data) {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not found');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': item.image.type,
+      'Content-Length': data.length,
+      'Cache-Control': 'public, max-age=3600',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    res.end(data);
+  });
+}
+
+async function handleAdminCreateNews(req, res) {
+  if (!requireAdmin(req, res)) return;
+  let body;
+  try {
+    body = await readJsonBody(req, 8 * 1024 * 1024);
+  } catch (err) {
+    if (err.code === 'BODY_TOO_LARGE') return json(res, 413, { error: 'Слишком большой запрос: изображение до 2 МБ' });
+    return json(res, 400, { error: 'Некорректный формат запроса' });
+  }
+  const title = cleanText(String(body.title || ''), 150);
+  const text = cleanMultiline(String(body.text || ''), 5000);
+  if (!title) return json(res, 400, { error: 'Укажите заголовок новости' });
+  if (!text) return json(res, 400, { error: 'Напишите текст новости' });
+
+  let dateStr = String(body.date || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || isNaN(Date.parse(dateStr))) {
+    dateStr = new Date().toISOString().slice(0, 10);
+  }
+
+  const id = newId('nws_');
+  let image = null;
+  if (body.image && typeof body.image === 'object') {
+    const type = String(body.image.type || '');
+    if (!NEWS_IMAGE_TYPES[type]) {
+      return json(res, 400, { error: 'Изображение должно быть JPG, PNG или WebP' });
+    }
+    const base64 = String(body.image.data || '').replace(/^data:[^;]+;base64,/, '');
+    if (!base64) return json(res, 400, { error: 'Пустой файл изображения' });
+    let buffer;
+    try {
+      buffer = Buffer.from(base64, 'base64');
+    } catch (err) {
+      return json(res, 400, { error: 'Не удалось прочитать изображение' });
+    }
+    if (!buffer.length) return json(res, 400, { error: 'Пустой файл изображения' });
+    if (buffer.length > MAX_NEWS_IMAGE) return json(res, 400, { error: 'Изображение больше 2 МБ' });
+    const fileName = id + '.' + NEWS_IMAGE_TYPES[type];
+    try {
+      fs.mkdirSync(NEWS_IMAGES_DIR, { recursive: true });
+      fs.writeFileSync(path.join(NEWS_IMAGES_DIR, fileName), buffer);
+    } catch (err) {
+      console.error('Не удалось сохранить изображение новости:', err.message);
+      return json(res, 500, { error: 'Не удалось сохранить изображение' });
+    }
+    image = {
+      file: fileName,
+      type: type,
+      size: buffer.length,
+      name: cleanText(String(body.image.name || ''), 120) || ('image.' + NEWS_IMAGE_TYPES[type])
+    };
+  }
+
+  const item = {
+    id: id,
+    createdAt: new Date().toISOString(),
+    date: dateStr,
+    title: title,
+    text: text,
+    image: image
+  };
+  news.push(item);
+  persistNews();
+  return json(res, 201, { ok: true, news: publicNewsItem(item) });
+}
+
+async function handleAdminDeleteNews(req, res, newsId) {
+  if (!requireAdmin(req, res)) return;
+  const index = news.findIndex(function (n) { return n.id === newsId; });
+  if (index === -1) return json(res, 404, { error: 'Новость не найдена' });
+  const [removed] = news.splice(index, 1);
+  persistNews();
+  if (removed && removed.image && removed.image.file) {
+    try {
+      fs.rmSync(path.join(NEWS_IMAGES_DIR, path.basename(removed.image.file)), { force: true });
+    } catch (err) {
+      console.error('Не удалось удалить изображение новости:', err.message);
+    }
+  }
+  return json(res, 200, { ok: true });
+}
+
 /* ---------- HTTP ---------- */
 
 function requestBaseUrl(req) {
@@ -1887,6 +2025,14 @@ const server = http.createServer(async function (req, res) {
       return json(res, 200, publicRequisites());
     }
 
+    if (req.method === 'GET' && pathname === '/api/news') {
+      return handleNewsList(res);
+    }
+    const newsImageMatch = pathname.match(/^\/api\/news\/([^/]+)\/image$/);
+    if (req.method === 'GET' && newsImageMatch) {
+      return handleNewsImage(res, decodeURIComponent(newsImageMatch[1]));
+    }
+
     if (req.method === 'GET' && pathname === '/api/wall') {
       return json(res, 200, publicWall(url.searchParams.get('limit'), url.searchParams.get('campaign')));
     }
@@ -1928,6 +2074,13 @@ const server = http.createServer(async function (req, res) {
     const adminConfirmMatch = pathname.match(/^\/api\/admin\/donations\/([^/]+)\/confirm$/);
     if (adminConfirmMatch && req.method === 'POST') {
       return await handleAdminConfirmDonation(req, res, decodeURIComponent(adminConfirmMatch[1]));
+    }
+    if (pathname === '/api/admin/news' && req.method === 'POST') {
+      return await handleAdminCreateNews(req, res);
+    }
+    const adminNewsMatch = pathname.match(/^\/api\/admin\/news\/([^/]+)$/);
+    if (adminNewsMatch && req.method === 'DELETE') {
+      return await handleAdminDeleteNews(req, res, decodeURIComponent(adminNewsMatch[1]));
     }
     if (pathname === '/api/admin/reports' && req.method === 'POST') {
       return await handleAdminCreateReport(req, res);

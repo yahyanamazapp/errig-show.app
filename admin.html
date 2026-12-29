@@ -206,6 +206,37 @@
             <p class="field-hint" id="announceResult" hidden></p>
             <button type="button" class="btn btn-solid" id="announceBtn">Разослать уведомление</button>
           </div>
+
+          <div class="panel-card">
+            <h2>Новая новость</h2>
+            <p class="panel-lead">Публикация новостей на главной странице сайта. Изображение необязательно — JPG, PNG или WebP до 2 МБ.</p>
+            <div class="field">
+              <label class="field-label" for="newsTitle">Заголовок</label>
+              <input id="newsTitle" class="input" type="text" maxlength="150" placeholder="О чём новость">
+            </div>
+            <div class="field">
+              <label class="field-label" for="newsText">Текст новости</label>
+              <textarea id="newsText" class="input" rows="4" maxlength="5000" placeholder="Текст новости"></textarea>
+            </div>
+            <div class="field">
+              <label class="field-label" for="newsDate">Дата</label>
+              <input id="newsDate" class="input" type="date">
+            </div>
+            <div class="field">
+              <label class="field-label" for="newsImage">Изображение <span class="optional">необязательно · JPG, PNG или WebP до 2 МБ</span></label>
+              <input id="newsImage" class="input" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+              <p class="field-hint" id="newsImageName" hidden></p>
+            </div>
+            <p class="form-error" role="alert" id="newsError" hidden></p>
+            <p class="field-hint" id="newsResult" hidden></p>
+            <button type="button" class="btn btn-solid" id="newsSubmit">Опубликовать новость</button>
+          </div>
+
+          <div class="panel-card">
+            <h2>Опубликованные новости</h2>
+            <div id="adminNews"></div>
+            <p class="panel-lead" id="adminNewsEmpty" hidden>Новостей пока нет.</p>
+          </div>
         </div>
       </div>
     </div>
