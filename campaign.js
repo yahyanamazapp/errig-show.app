@@ -323,9 +323,79 @@
       });
   }
 
+  /* ---------- Поделиться сбором ---------- */
+
+  function copyTextToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) resolve();
+        else reject(new Error('copy failed'));
+      } catch (e) {
+        reject(e);
+      }
+    });
+  }
+
+  function shareFeedback(button, text, restoreAfter) {
+    if (!button) return;
+    if (!button.getAttribute('data-label')) {
+      button.setAttribute('data-label', button.textContent);
+    }
+    button.textContent = text;
+    window.clearTimeout(button._shareTimer);
+    button._shareTimer = window.setTimeout(function () {
+      button.textContent = button.getAttribute('data-label');
+    }, restoreAfter || 2200);
+  }
+
+  function shareCampaign() {
+    if (!current) return;
+    var button = $('campShareBtn');
+    var url;
+    try {
+      url = new URL('campaign.html?id=' + encodeURIComponent(current.id), window.location.href).href;
+    } catch (e) {
+      url = 'campaign.html?id=' + encodeURIComponent(current.id);
+    }
+    var text = (isCampaignCompleted(current)
+      ? 'Посмотрите сбор «'
+      : 'Поддержите сбор «') + (current.title || 'Сбор') + '» на платформе «Ерриг Шоу»';
+
+    function copyFallback() {
+      copyTextToClipboard(text + ' ' + url).then(function () {
+        shareFeedback(button, 'Ссылка скопирована');
+      }).catch(function () {
+        shareFeedback(button, 'Не удалось скопировать');
+      });
+    }
+
+    if (navigator.share) {
+      navigator.share({ title: current.title || 'Ерриг Шоу', text: text, url: url }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        copyFallback();
+      });
+      return;
+    }
+    copyFallback();
+  }
+
   function init() {
     initTheme();
     loadInitial();
+    var shareBtn = $('campShareBtn');
+    if (shareBtn) shareBtn.addEventListener('click', shareCampaign);
     window.addEventListener('pageshow', function (e) {
       if (e.persisted) refreshLive();
     });

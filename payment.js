@@ -199,7 +199,7 @@
     var data = current;
     if (!data) return;
 
-    ['statusBadge', 'statusLoading', 'statusSummary', 'receiptBlock', 'subscriptionBlock', 'telegramBlock', 'requisitesBlock', 'statusActions', 'statusHint', 'statusError', 'dogovorLink', 'blagodarLink'].forEach(function (id) {
+    ['statusBadge', 'statusLoading', 'statusSummary', 'receiptBlock', 'subscriptionBlock', 'telegramBlock', 'requisitesBlock', 'statusActions', 'statusHint', 'statusError', 'dogovorLink', 'blagodarLink', 'shareLink'].forEach(function (id) {
       show(id, false);
     });
     var badge = $('statusBadge');
@@ -239,6 +239,7 @@
         blagodarLink.setAttribute('href', 'blagodar.html?id=' + encodeURIComponent(data.id));
         blagodarLink.hidden = false;
       }
+      show('shareLink', true);
 
       if (data.receipt && data.receipt.email) {
         var receiptText;
@@ -371,6 +372,52 @@
       });
   }
 
+  /* ---------- Поделиться ---------- */
+
+  function shareFeedback(button, text, restoreAfter) {
+    if (!button) return;
+    if (!button.getAttribute('data-label')) {
+      button.setAttribute('data-label', button.textContent);
+    }
+    button.textContent = text;
+    window.clearTimeout(button._shareTimer);
+    button._shareTimer = window.setTimeout(function () {
+      button.textContent = button.getAttribute('data-label');
+    }, restoreAfter || 2200);
+  }
+
+  function shareDonation() {
+    if (!current) return;
+    var button = $('shareLink');
+    var isCampaign = current.campaignId && current.campaignId !== 'general';
+    var url;
+    try {
+      url = new URL(isCampaign ? 'campaign.html?id=' + encodeURIComponent(current.campaignId) : 'index.html', window.location.href).href;
+    } catch (e) {
+      url = isCampaign ? 'campaign.html?id=' + encodeURIComponent(current.campaignId) : 'index.html';
+    }
+    var text = isCampaign
+      ? 'Поддержите сбор «' + (current.campaignTitle || 'Сбор') + '» на платформе «Ерриг Шоу»'
+      : 'Поддержите проект «Ерриг Шоу»';
+
+    function copyFallback() {
+      copyTextToClipboard(text + ' ' + url).then(function () {
+        shareFeedback(button, 'Ссылка скопирована');
+      }).catch(function () {
+        shareFeedback(button, 'Не удалось скопировать');
+      });
+    }
+
+    if (navigator.share) {
+      navigator.share({ title: isCampaign ? (current.campaignTitle || 'Ерриг Шоу') : 'Ерриг Шоу', text: text, url: url }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        copyFallback();
+      });
+      return;
+    }
+    copyFallback();
+  }
+
   function init() {
     initTheme();
     var printBtn = $('printReceipt');
@@ -396,6 +443,8 @@
         });
       });
     }
+    var shareBtn = $('shareLink');
+    if (shareBtn) shareBtn.addEventListener('click', shareDonation);
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && current && current.status === 'pending') loadDonation(false);
     });

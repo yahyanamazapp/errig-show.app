@@ -3240,6 +3240,16 @@ body {
   width: 100%;
 }
 
+.campaign-cta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.campaign-share-btn {
+  width: 100%;
+}
+
 .campaign-donate-btn[aria-disabled="true"] {
   opacity: 0.55;
   cursor: default;
