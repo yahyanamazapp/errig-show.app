@@ -3037,10 +3037,10 @@ body {
 .brand-mark {
   width: 42px;
   height: 42px;
-  background: #ffffff;
+  background: transparent;
   border: 1px solid var(--line);
-  border-radius: 13px;
-  padding: 3px;
+  border-radius: 12px;
+  padding: 0;
   overflow: hidden;
 }
 
@@ -3048,7 +3048,7 @@ body {
   width: 100%;
   height: 100%;
   display: block;
-  object-fit: contain;
+  object-fit: cover;
 }
 
 .brand:hover .brand-mark {
@@ -3057,16 +3057,17 @@ body {
 
 .footer-logo {
   display: inline-flex;
-  background: #ffffff;
+  background: transparent;
   border: 1px solid var(--line);
   border-radius: 22px;
-  padding: 14px 18px;
+  padding: 0;
+  overflow: hidden;
   max-width: 100%;
 }
 
 .footer-logo img {
   display: block;
-  width: auto;
+  width: 96px;
   height: 96px;
   max-width: 100%;
 }
