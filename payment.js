@@ -199,7 +199,7 @@
     var data = current;
     if (!data) return;
 
-    ['statusBadge', 'statusLoading', 'statusSummary', 'receiptBlock', 'subscriptionBlock', 'telegramBlock', 'requisitesBlock', 'statusActions', 'statusHint', 'statusError', 'dogovorLink'].forEach(function (id) {
+    ['statusBadge', 'statusLoading', 'statusSummary', 'receiptBlock', 'subscriptionBlock', 'telegramBlock', 'requisitesBlock', 'statusActions', 'statusHint', 'statusError', 'dogovorLink', 'blagodarLink'].forEach(function (id) {
       show(id, false);
     });
     var badge = $('statusBadge');
@@ -233,6 +233,11 @@
       if (dogovorLink) {
         dogovorLink.setAttribute('href', 'dogovor.html?id=' + encodeURIComponent(data.id));
         dogovorLink.hidden = false;
+      }
+      var blagodarLink = $('blagodarLink');
+      if (blagodarLink) {
+        blagodarLink.setAttribute('href', 'blagodar.html?id=' + encodeURIComponent(data.id));
+        blagodarLink.hidden = false;
       }
 
       if (data.receipt && data.receipt.email) {

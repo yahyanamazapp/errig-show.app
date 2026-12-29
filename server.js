@@ -2596,6 +2596,8 @@ const STATIC_FILES = {
   '/report.js': ['report.js', 'application/javascript; charset=utf-8'],
   '/dogovor.html': ['dogovor.html', 'text/html; charset=utf-8'],
   '/dogovor.js': ['dogovor.js', 'application/javascript; charset=utf-8'],
+  '/blagodar.html': ['blagodar.html', 'text/html; charset=utf-8'],
+  '/blagodar.js': ['blagodar.js', 'application/javascript; charset=utf-8'],
   '/favicon.png': ['favicon.png', 'image/png'],
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
   '/assets/logo.png': ['assets/logo.png', 'image/png'],

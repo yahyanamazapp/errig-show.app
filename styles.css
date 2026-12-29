@@ -3944,3 +3944,145 @@ body {
     display: none;
   }
 }
+
+/* Благодарственное письмо */
+
+.letter-sheet {
+  max-width: 760px;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--ink);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  padding: 26px 20px;
+}
+
+@media (min-width: 640px) {
+  .letter-sheet {
+    padding: 44px 48px;
+  }
+}
+
+.letter-head {
+  margin-bottom: 18px;
+}
+
+.letter-greeting {
+  font-size: clamp(1.5rem, 4.6vw, 2.2rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin: 0 0 18px;
+  text-wrap: balance;
+}
+
+.letter-body p {
+  margin: 0 0 14px;
+  font-size: 1rem;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+
+.letter-figures {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin: 24px 0;
+}
+
+@media (min-width: 560px) {
+  .letter-figures {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.letter-figures > div {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  padding: 14px 16px;
+}
+
+.letter-figures dt {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.letter-figures dd {
+  margin: 4px 0 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.letter-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+@media (min-width: 640px) {
+  .letter-foot {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+}
+
+.letter-sign {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.letter-sign-cap {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.letter-sign-name {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.letter-date {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+@media print {
+  .letter-sheet {
+    max-width: none;
+    border-color: #999999 !important;
+    border-top-color: #000000 !important;
+    border-radius: 0;
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+  .letter-figures > div {
+    border-color: #999999 !important;
+    background: #ffffff !important;
+  }
+  .letter-greeting,
+  .letter-body p,
+  .letter-figures dd,
+  .letter-sign-name {
+    color: #000000 !important;
+  }
+  .letter-sheet,
+  .letter-figures > div,
+  .letter-foot {
+    break-inside: avoid;
+  }
+}
