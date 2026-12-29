@@ -982,11 +982,15 @@
         '<div class="admin-report-head">' +
           '<strong>' + escapeHtml(n.title) + '</strong>' +
           '<span class="tag">' + escapeHtml(formatNewsDate(n.date)) + '</span>' +
+          (n.draft ? '<span class="tag tag-strong">Черновик</span>' : '') +
         '</div>' +
         (n.imageUrl ? '<div class="admin-report-meta">С изображением</div>' : '') +
         '<div class="admin-report-meta">' + escapeHtml(excerpt) + '</div>' +
         mailLine +
         '<div class="admin-report-actions">' +
+          (n.draft
+            ? '<button type="button" class="btn btn-solid btn-sm" data-publish-news="' + escapeHtml(n.id) + '">Опубликовать</button> '
+            : '') +
           '<button type="button" class="btn btn-ghost btn-sm" data-delete-news="' + escapeHtml(n.id) + '">Удалить</button>' +
         '</div>' +
         '</div>';
@@ -1004,6 +1008,8 @@
     if (image) image.value = '';
     var notify = $('newsNotify');
     if (notify) notify.checked = false;
+    var draft = $('newsDraft');
+    if (draft) draft.checked = false;
     show('newsImageName', false);
   }
 
@@ -1017,11 +1023,13 @@
     var dateEl = $('newsDate');
     var imageEl = $('newsImage');
     var notifyEl = $('newsNotify');
+    var draftEl = $('newsDraft');
     var title = titleEl ? titleEl.value.trim() : '';
     var text = textEl ? textEl.value.trim() : '';
     var date = dateEl ? dateEl.value : '';
     var file = imageEl && imageEl.files && imageEl.files[0] ? imageEl.files[0] : null;
     var notifySubscribers = Boolean(notifyEl && notifyEl.checked);
+    var isDraft = Boolean(draftEl && draftEl.checked);
 
     if (!title) {
       setText('newsError', 'Укажите заголовок новости');
@@ -1050,7 +1058,7 @@
     var btn = $('newsSubmit');
     if (btn) {
       btn.disabled = true;
-      btn.textContent = notifySubscribers ? 'Публикуем и рассылаем…' : 'Публикуем…';
+      btn.textContent = isDraft ? 'Сохраняем черновик…' : (notifySubscribers ? 'Публикуем и рассылаем…' : 'Публикуем…');
     }
 
     var imagePromise = file
@@ -1066,7 +1074,8 @@
           text: text,
           date: date,
           image: image,
-          notify: notifySubscribers
+          notify: notifySubscribers,
+          draft: isDraft
         });
       })
       .then(function (result) {
@@ -1081,8 +1090,11 @@
           show('newsError', true);
           return;
         }
-        var sent = result.data && result.data.news ? result.data.news.notifySent : null;
-        if (sent && sent.subscribers > 0) {
+        var saved = result.data && result.data.news ? result.data.news : null;
+        var sent = saved ? saved.notifySent : null;
+        if (saved && saved.draft) {
+          setText('newsResult', 'Черновик сохранён — на сайте он появится после нажатия «Опубликовать».');
+        } else if (sent && sent.subscribers > 0) {
           setText('newsResult', 'Новость опубликована и разослана подписчикам: получили ' + sent.subscribers + '.');
         } else if (sent) {
           setText('newsResult', 'Новость опубликована, но рассылка никому не дошла: нет активных подписчиков или не настроены e-mail и Telegram.');
@@ -1102,6 +1114,34 @@
         setText('newsError', (err && err.message) || 'Не удалось связаться с сервером');
         show('newsError', true);
       });
+  }
+
+  function publishNews(id, btn) {
+    if (!window.confirm('Опубликовать новость? Она появится на сайте, а если при создании был отмечен флажок «Отправить подписчикам» — уйдёт подписчикам.')) return;
+    btn.disabled = true;
+    adminRequest('POST', '/api/admin/news/' + encodeURIComponent(id) + '/publish').then(function (result) {
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) {
+        btn.disabled = false;
+        setText('newsError', (result.data && result.data.error) || 'Не удалось опубликовать новость');
+        show('newsError', true);
+        return;
+      }
+      var saved = result.data && result.data.news ? result.data.news : null;
+      var sent = saved ? saved.notifySent : null;
+      if (sent && sent.subscribers > 0) {
+        setText('newsResult', 'Новость опубликована и разослана подписчикам: получили ' + sent.subscribers + '.');
+      } else if (sent) {
+        setText('newsResult', 'Новость опубликована, но рассылка никому не дошла: нет активных подписчиков или не настроены e-mail и Telegram.');
+      } else {
+        setText('newsResult', 'Новость опубликована — она уже видна в разделе «Новости» на главной.');
+      }
+      show('newsResult', true);
+      loadAdminNews();
+    }).catch(function () {
+      btn.disabled = false;
+      window.alert('Не удалось связаться с сервером');
+    });
   }
 
   function deleteNews(id, btn) {
@@ -1545,6 +1585,11 @@
       adminNews.addEventListener('click', function (e) {
         var target = e.target;
         if (!target || !target.closest) return;
+        var pubBtn = target.closest('[data-publish-news]');
+        if (pubBtn) {
+          publishNews(pubBtn.getAttribute('data-publish-news'), pubBtn);
+          return;
+        }
         var delBtn = target.closest('[data-delete-news]');
         if (!delBtn) return;
         deleteNews(delBtn.getAttribute('data-delete-news'), delBtn);

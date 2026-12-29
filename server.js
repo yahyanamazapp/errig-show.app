@@ -1545,11 +1545,17 @@ function sortedNews() {
 }
 
 function handleNewsList(res) {
-  return json(res, 200, { news: sortedNews().map(publicNewsItem) });
+  return json(res, 200, {
+    news: sortedNews()
+      .filter(function (n) { return n && !n.draft; })
+      .map(publicNewsItem)
+  });
 }
 
 function adminNewsItem(n) {
   const item = publicNewsItem(n);
+  item.draft = Boolean(n.draft);
+  item.notify = Boolean(n.notify);
   item.notifySent = n.notifySent || null;
   return item;
 }
@@ -1676,6 +1682,8 @@ async function handleAdminCreateNews(req, res) {
     };
   }
 
+  const wantsNotify = body.notify === true || body.notify === 'true' || body.notify === 1;
+  const isDraft = body.draft === true || body.draft === 'true' || body.draft === 1;
   const item = {
     id: id,
     createdAt: new Date().toISOString(),
@@ -1683,17 +1691,33 @@ async function handleAdminCreateNews(req, res) {
     title: title,
     text: text,
     image: image,
+    draft: isDraft,
+    notify: wantsNotify,
     notifySent: null
   };
   news.push(item);
   persistNews();
 
-  const wantsNotify = body.notify === true || body.notify === 'true' || body.notify === 1;
-  if (wantsNotify) {
+  if (wantsNotify && !isDraft) {
     item.notifySent = await notifySubscribersAboutNews(item, requestBaseUrl(req));
     persistNews();
   }
   return json(res, 201, { ok: true, news: adminNewsItem(item) });
+}
+
+async function handleAdminPublishNews(req, res, newsId) {
+  if (!requireAdmin(req, res)) return;
+  const item = news.find(function (n) { return n.id === newsId; });
+  if (!item) return json(res, 404, { error: 'Новость не найдена' });
+  if (!item.draft) return json(res, 400, { error: 'Новость уже опубликована' });
+  item.draft = false;
+  item.publishedAt = new Date().toISOString();
+  persistNews();
+  if (item.notify && !item.notifySent) {
+    item.notifySent = await notifySubscribersAboutNews(item, requestBaseUrl(req));
+    persistNews();
+  }
+  return json(res, 200, { ok: true, news: adminNewsItem(item) });
 }
 
 async function handleAdminDeleteNews(req, res, newsId) {
@@ -3002,6 +3026,10 @@ const server = http.createServer(async function (req, res) {
     }
     if (pathname === '/api/admin/news' && req.method === 'POST') {
       return await handleAdminCreateNews(req, res);
+    }
+    const adminNewsPublishMatch = pathname.match(/^\/api\/admin\/news\/([^/]+)\/publish$/);
+    if (adminNewsPublishMatch && req.method === 'POST') {
+      return await handleAdminPublishNews(req, res, decodeURIComponent(adminNewsPublishMatch[1]));
     }
     const adminNewsMatch = pathname.match(/^\/api\/admin\/news\/([^/]+)$/);
     if (adminNewsMatch && req.method === 'DELETE') {
