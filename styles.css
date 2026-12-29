@@ -3854,3 +3854,93 @@ body {
     break-inside: avoid;
   }
 }
+
+/* Поступления по месяцам */
+
+.monthly-block {
+  margin-top: 34px;
+}
+
+.monthly-chart {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  align-items: end;
+  padding: 18px 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+}
+
+.monthly-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.monthly-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 128px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  padding: 4px;
+}
+
+.monthly-fill {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+  background: var(--ink);
+  transition: height 0.3s ease;
+}
+
+.monthly-month {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.monthly-sum {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.monthly-sum-full {
+  display: none;
+}
+
+.monthly-sum-short {
+  display: inline;
+}
+
+@media (min-width: 720px) {
+  .monthly-chart {
+    gap: 12px;
+    padding: 22px 18px 16px;
+  }
+  .monthly-bar {
+    height: 150px;
+  }
+  .monthly-sum {
+    font-size: 12.5px;
+  }
+  .monthly-sum-full {
+    display: inline;
+  }
+  .monthly-sum-short {
+    display: none;
+  }
+}

@@ -293,6 +293,72 @@
     renderTotals();
     renderCampaigns();
     renderReports();
+    renderMonthly();
+  }
+
+  /* ---------- Поступления по месяцам ---------- */
+
+  var MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  var MONTHS_FULL = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+
+  function monthParts(monthKey) {
+    var match = String(monthKey || '').match(/^(\d{4})-(\d{2})$/);
+    if (!match) return null;
+    var month = Number(match[2]);
+    if (month < 1 || month > 12) return null;
+    return { year: Number(match[1]), month: month };
+  }
+
+  function monthShortLabel(monthKey) {
+    var p = monthParts(monthKey);
+    if (!p) return '';
+    var label = MONTHS_SHORT[p.month - 1];
+    if (p.year !== new Date().getFullYear()) label += ' ' + String(p.year).slice(2);
+    return label;
+  }
+
+  function monthFullLabel(monthKey) {
+    var p = monthParts(monthKey);
+    if (!p) return '';
+    return MONTHS_FULL[p.month - 1] + ' ' + p.year;
+  }
+
+  function formatCompactMoney(n) {
+    var v = Math.round(Number(n) || 0);
+    if (v <= 0) return '0 ₽';
+    if (v < 1000) return formatNumber(v) + ' ₽';
+    if (v < 1000000) return String(Math.round(v / 100) / 10).replace('.', ',') + ' тыс. ₽';
+    return String(Math.round(v / 100000) / 10).replace('.', ',') + ' млн ₽';
+  }
+
+  function renderMonthly() {
+    var block = $('#monthlyBlock');
+    var chart = $('#monthlyChart');
+    if (!block || !chart) return;
+    var list = liveState && Array.isArray(liveState.monthly) ? liveState.monthly : null;
+    if (!list || !list.length) return;
+    var max = 0;
+    list.forEach(function (item) {
+      var amount = Number(item && item.amount) || 0;
+      if (amount > max) max = amount;
+    });
+    chart.innerHTML = list.map(function (item) {
+      var amount = Math.round(Number(item && item.amount) || 0);
+      var key = item && item.month;
+      var pct = max > 0 ? clampPct((amount / max) * 100) : 0;
+      var full = monthFullLabel(key) + ' — ' + formatMoney(amount);
+      return '<div class="monthly-col" title="' + escapeHtml(full) + '">' +
+        '<div class="monthly-bar" aria-label="' + escapeHtml(full) + '">' +
+          '<span class="monthly-fill" style="height:' + pct + '%"></span>' +
+        '</div>' +
+        '<span class="monthly-month">' + escapeHtml(monthShortLabel(key)) + '</span>' +
+        '<span class="monthly-sum">' +
+          '<span class="monthly-sum-full">' + escapeHtml(formatMoney(amount)) + '</span>' +
+          '<span class="monthly-sum-short">' + escapeHtml(formatCompactMoney(amount)) + '</span>' +
+        '</span>' +
+        '</div>';
+    }).join('');
+    block.hidden = false;
   }
 
   /* ---------- Отчёты команды ---------- */

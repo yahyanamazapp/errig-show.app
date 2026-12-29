@@ -386,6 +386,50 @@ function isCampaignCompleted(c) {
   return String(c.endsAt) < todayDateString();
 }
 
+function moscowMonthKey(value) {
+  const date = new Date(value);
+  if (isNaN(date.getTime())) return null;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit' }).formatToParts(date);
+    let year = '';
+    let month = '';
+    parts.forEach(function (part) {
+      if (part.type === 'year') year = part.value;
+      if (part.type === 'month') month = part.value;
+    });
+    if (year && month) return year + '-' + month;
+  } catch (err) {
+    /* ниже — локальное время сервера */
+  }
+  return date.getFullYear() + '-' + ('0' + (date.getMonth() + 1)).slice(-2);
+}
+
+function monthlyIncome(count) {
+  const today = todayDateString();
+  let year = Number(today.slice(0, 4));
+  let month = Number(today.slice(5, 7));
+  const keys = [];
+  for (let i = 0; i < count; i++) {
+    keys.unshift(year + '-' + (month < 10 ? '0' + month : String(month)));
+    month -= 1;
+    if (month < 1) {
+      month = 12;
+      year -= 1;
+    }
+  }
+  const totals = {};
+  keys.forEach(function (key) { totals[key] = 0; });
+  donations.forEach(function (d) {
+    if (!d || d.status !== 'succeeded') return;
+    const key = moscowMonthKey(d.paidAt || d.createdAt);
+    if (!key || !Object.prototype.hasOwnProperty.call(totals, key)) return;
+    totals[key] += Number(d.amount) || 0;
+  });
+  return keys.map(function (key) {
+    return { month: key, amount: Math.round(totals[key]) };
+  });
+}
+
 function campaignStatsAll() {
   const stats = {};
   campaigns.forEach(function (c) {
@@ -437,6 +481,7 @@ function computeState() {
       donors: totalDonors,
       count: visible.length
     },
+    monthly: monthlyIncome(6),
     updatedAt: new Date().toISOString()
   };
 }
