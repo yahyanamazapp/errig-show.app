@@ -66,6 +66,35 @@
           </div>
 
           <div class="panel-card">
+            <h2>Сборы</h2>
+            <p class="panel-lead">Создание и редактирование сборов, скрытие завершённых. Изменения сразу видны на главной странице, на странице сбора и в форме пожертвования.</p>
+            <div class="field">
+              <label class="field-label" for="campTitle">Название сбора</label>
+              <input id="campTitle" class="input" type="text" maxlength="160" placeholder="Например, Кубок «Ерриг шоу»">
+            </div>
+            <div class="field">
+              <label class="field-label" for="campCategory">Направление</label>
+              <input id="campCategory" class="input" type="text" maxlength="80" placeholder="Например, Школьный спорт">
+            </div>
+            <div class="field">
+              <label class="field-label" for="campDescription">Описание</label>
+              <textarea id="campDescription" class="input" rows="3" maxlength="2000" placeholder="На что идут средства"></textarea>
+            </div>
+            <div class="field">
+              <label class="field-label" for="campGoal">Цель, ₽</label>
+              <input id="campGoal" class="input" type="number" inputmode="numeric" min="1" step="1" placeholder="Например, 500000">
+            </div>
+            <p class="form-error" role="alert" id="campError" hidden></p>
+            <p class="field-hint" id="campResult" hidden></p>
+            <div class="camp-form-actions">
+              <button type="button" class="btn btn-solid" id="campSaveBtn">Создать сбор</button>
+              <button type="button" class="btn btn-ghost" id="campResetBtn" hidden>Новый сбор</button>
+            </div>
+            <div id="adminCampaigns" class="admin-campaigns"></div>
+            <p class="panel-lead" id="adminCampaignsEmpty" hidden>Сборов пока нет.</p>
+          </div>
+
+          <div class="panel-card">
             <h2>Банковские реквизиты для перевода</h2>
             <p class="panel-lead">Показываются в форме пожертвования и на странице статуса при выборе «Перевод по реквизитам».</p>
             <div class="field">

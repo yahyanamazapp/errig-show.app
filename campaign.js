@@ -4,6 +4,7 @@
   'use strict';
 
   var DATA = window.ERRIG_DATA || { campaigns: [] };
+  var campaigns = Array.isArray(DATA.campaigns) ? DATA.campaigns.slice() : [];
   var LS_THEME = 'errig_show_theme_v1';
   var rubFmt = new Intl.NumberFormat('ru-RU');
   var liveState = null;
@@ -103,8 +104,8 @@
   /* ---------- Данные сбора ---------- */
 
   function findCampaign(id) {
-    for (var i = 0; i < (DATA.campaigns || []).length; i++) {
-      if (DATA.campaigns[i].id === id) return DATA.campaigns[i];
+    for (var i = 0; i < campaigns.length; i++) {
+      if (campaigns[i].id === id) return campaigns[i];
     }
     return null;
   }
@@ -145,7 +146,7 @@
   function renderOtherCampaigns(c) {
     var wrap = $('otherCampaignsList');
     if (!wrap) return;
-    var others = (DATA.campaigns || []).filter(function (x) { return x.id !== c.id; });
+    var others = campaigns.filter(function (x) { return x.id !== c.id; });
     if (!others.length) {
       show('otherCampaigns', false);
       return;
@@ -238,6 +239,24 @@
   function loadInitial() {
     var params = new URLSearchParams(window.location.search);
     var id = (params.get('id') || '').trim();
+
+    if (typeof fetch !== 'function') {
+      showCampaignById(id);
+      return;
+    }
+
+    fetch('/api/campaigns', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then(function (resp) { return resp.ok ? resp.json() : null; })
+      .then(function (data) {
+        if (data && Array.isArray(data.campaigns)) campaigns = data.campaigns;
+      })
+      .catch(function () { /* остаются сборы из data.js */ })
+      .then(function () {
+        showCampaignById(id);
+      });
+  }
+
+  function showCampaignById(id) {
     current = findCampaign(id);
 
     if (!current) {

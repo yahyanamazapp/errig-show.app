@@ -129,21 +129,34 @@
   /* ---------- Заполнение списков ---------- */
 
   function fillCampaignSelects() {
-    var opts = ['<option value="general">На усмотрение проекта</option>'];
-    (DATA.campaigns || []).forEach(function (c) {
-      opts.push('<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.title) + '</option>');
+    var list = adminCampaignsLoaded ? adminCampaigns : (DATA.campaigns || []);
+    var allOpts = ['<option value="general">На усмотрение проекта</option>'];
+    list.forEach(function (c) {
+      allOpts.push('<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.title) + (c.hidden ? ' (скрыт)' : '') + '</option>');
     });
     var reportSel = $('reportCampaign');
-    if (reportSel) reportSel.innerHTML = opts.join('');
+    if (reportSel) {
+      var prev = reportSel.value;
+      reportSel.innerHTML = allOpts.join('');
+      if (prev) {
+        reportSel.value = prev;
+        if (reportSel.selectedIndex < 0) reportSel.selectedIndex = 0;
+      }
+    }
     var announceSel = $('announceCampaign');
     if (announceSel) {
-      announceSel.innerHTML = (DATA.campaigns || []).map(function (c) {
+      announceSel.innerHTML = list.filter(function (c) { return !c.hidden; }).map(function (c) {
         return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.title) + '</option>';
       }).join('');
     }
     var donSel = $('donCampaign');
     if (donSel) {
-      donSel.innerHTML = '<option value="all">Все направления</option>' + opts.join('');
+      var dprev = donSel.value;
+      donSel.innerHTML = '<option value="all">Все направления</option>' + allOpts.join('');
+      if (dprev) {
+        donSel.value = dprev;
+        if (donSel.selectedIndex < 0) donSel.selectedIndex = 0;
+      }
     }
   }
 
@@ -506,6 +519,181 @@
       if (btn) btn.disabled = false;
       setText('reqError', 'Не удалось связаться с сервером');
       show('reqError', true);
+    });
+  }
+
+  /* ---------- Сборы ---------- */
+
+  var adminCampaigns = [];
+  var adminCampaignsLoaded = false;
+  var editingCampaignId = null;
+  var campaignSaving = false;
+
+  function loadAdminCampaigns() {
+    return adminRequest('GET', '/api/admin/campaigns').then(function (result) {
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) return;
+      adminCampaigns = (result.data && result.data.campaigns) || [];
+      adminCampaignsLoaded = true;
+      renderAdminCampaigns();
+      fillCampaignSelects();
+    }).catch(function () {
+      /* ignore */
+    });
+  }
+
+  function renderAdminCampaigns() {
+    var wrap = $('adminCampaigns');
+    if (!wrap) return;
+    if (!adminCampaigns.length) {
+      wrap.innerHTML = '';
+      show('adminCampaignsEmpty', true);
+      return;
+    }
+    show('adminCampaignsEmpty', false);
+    wrap.innerHTML = adminCampaigns.map(function (c) {
+      var pct = c.goal > 0 ? Math.min(100, Math.round((c.raised / c.goal) * 100)) : 0;
+      return '<div class="admin-report-item">' +
+        '<div class="admin-report-head">' +
+          '<strong>' + escapeHtml(c.title) + '</strong>' +
+          '<span class="tag">' + escapeHtml(c.category) + '</span>' +
+        '</div>' +
+        '<div class="admin-report-meta">Собрано ' + formatMoney(c.raised) + ' из ' + formatMoney(c.goal) + ' · ' + pct +
+          '% · сторонников: ' + c.donors + (c.hidden ? ' · скрыт' : '') + '</div>' +
+        '<div class="admin-report-actions">' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-edit-campaign="' + escapeHtml(c.id) + '">Редактировать</button> ' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-toggle-campaign="' + escapeHtml(c.id) + '" data-hidden="' + (c.hidden ? '1' : '0') + '">' +
+            (c.hidden ? 'Показать' : 'Скрыть') + '</button>' +
+        '</div>' +
+        '</div>';
+    }).join('');
+  }
+
+  function resetCampaignForm() {
+    editingCampaignId = null;
+    var title = $('campTitle');
+    if (title) title.value = '';
+    var cat = $('campCategory');
+    if (cat) cat.value = '';
+    var desc = $('campDescription');
+    if (desc) desc.value = '';
+    var goal = $('campGoal');
+    if (goal) goal.value = '';
+    show('campResetBtn', false);
+    var btn = $('campSaveBtn');
+    if (btn) btn.textContent = 'Создать сбор';
+    show('campError', false);
+  }
+
+  function startEditCampaign(id) {
+    var camp = null;
+    for (var i = 0; i < adminCampaigns.length; i++) {
+      if (adminCampaigns[i].id === id) {
+        camp = adminCampaigns[i];
+        break;
+      }
+    }
+    if (!camp) return;
+    editingCampaignId = camp.id;
+    var title = $('campTitle');
+    if (title) title.value = camp.title || '';
+    var cat = $('campCategory');
+    if (cat) cat.value = camp.category || '';
+    var desc = $('campDescription');
+    if (desc) desc.value = camp.description || '';
+    var goal = $('campGoal');
+    if (goal) goal.value = camp.goal ? String(camp.goal) : '';
+    var btn = $('campSaveBtn');
+    if (btn) btn.textContent = 'Сохранить изменения';
+    show('campResetBtn', true);
+    show('campResult', false);
+    show('campError', false);
+    if (title && title.scrollIntoView) {
+      try {
+        title.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch (e) {
+        /* ignore */
+      }
+    }
+  }
+
+  function saveCampaign() {
+    if (campaignSaving) return;
+    show('campError', false);
+    show('campResult', false);
+    var titleEl = $('campTitle');
+    var catEl = $('campCategory');
+    var descEl = $('campDescription');
+    var goalEl = $('campGoal');
+    var title = titleEl ? titleEl.value.trim() : '';
+    var category = catEl ? catEl.value.trim() : '';
+    var description = descEl ? descEl.value.trim() : '';
+    var goalRaw = goalEl ? goalEl.value.trim() : '';
+    var goal = Math.round(Number(goalRaw));
+
+    if (!title) {
+      setText('campError', 'Укажите название сбора');
+      show('campError', true);
+      return;
+    }
+    if (!description) {
+      setText('campError', 'Добавьте описание сбора');
+      show('campError', true);
+      return;
+    }
+    if (!goalRaw || !isFinite(goal) || goal < 1) {
+      setText('campError', 'Укажите цель сбора в рублях');
+      show('campError', true);
+      return;
+    }
+
+    campaignSaving = true;
+    var btn = $('campSaveBtn');
+    if (btn) btn.disabled = true;
+
+    var wasEditing = Boolean(editingCampaignId);
+    var payload = { title: title, category: category, description: description, goal: goal };
+    if (editingCampaignId) payload.id = editingCampaignId;
+
+    adminRequest('POST', '/api/admin/campaigns', payload).then(function (result) {
+      campaignSaving = false;
+      if (btn) btn.disabled = false;
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) {
+        setText('campError', (result.data && result.data.error) || 'Не удалось сохранить сбор');
+        show('campError', true);
+        return;
+      }
+      setText('campResult', wasEditing ? 'Изменения сохранены — они уже видны на сайте.' : 'Сбор создан — он уже доступен на главной и в форме пожертвования.');
+      show('campResult', true);
+      resetCampaignForm();
+      loadAdminCampaigns();
+      loadOverview();
+    }).catch(function () {
+      campaignSaving = false;
+      if (btn) btn.disabled = false;
+      setText('campError', 'Не удалось связаться с сервером');
+      show('campError', true);
+    });
+  }
+
+  function toggleCampaignVisibility(id, hidden, btn) {
+    btn.disabled = true;
+    adminRequest('POST', '/api/admin/campaigns/' + encodeURIComponent(id) + '/visibility', { hidden: hidden }).then(function (result) {
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) {
+        btn.disabled = false;
+        setText('campError', (result.data && result.data.error) || 'Не удалось изменить видимость сбора');
+        show('campError', true);
+        return;
+      }
+      setText('campResult', hidden ? 'Сбор скрыт с сайта и из формы пожертвования.' : 'Сбор снова виден на сайте.');
+      show('campResult', true);
+      loadAdminCampaigns();
+    }).catch(function () {
+      btn.disabled = false;
+      setText('campError', 'Не удалось связаться с сервером');
+      show('campError', true);
     });
   }
 
@@ -909,6 +1097,7 @@
     show('adminLogin', false);
     show('adminPanel', true);
     loadOverview();
+    loadAdminCampaigns();
     loadReportsList();
     loadRequisites();
     loadDonations();
@@ -1047,6 +1236,28 @@
 
     var teamNotifySave = $('teamNotifySave');
     if (teamNotifySave) teamNotifySave.addEventListener('click', saveTeamNotify);
+
+    var campSaveBtn = $('campSaveBtn');
+    if (campSaveBtn) campSaveBtn.addEventListener('click', saveCampaign);
+    var campResetBtn = $('campResetBtn');
+    if (campResetBtn) campResetBtn.addEventListener('click', resetCampaignForm);
+    var adminCampaignsEl = $('adminCampaigns');
+    if (adminCampaignsEl) {
+      adminCampaignsEl.addEventListener('click', function (e) {
+        var target = e.target;
+        if (!target || !target.closest) return;
+        var editBtn = target.closest('[data-edit-campaign]');
+        if (editBtn) {
+          startEditCampaign(editBtn.getAttribute('data-edit-campaign'));
+          return;
+        }
+        var toggleBtn = target.closest('[data-toggle-campaign]');
+        if (toggleBtn) {
+          var isHidden = toggleBtn.getAttribute('data-hidden') === '1';
+          toggleCampaignVisibility(toggleBtn.getAttribute('data-toggle-campaign'), !isHidden, toggleBtn);
+        }
+      });
+    }
 
     var donSearch = $('donSearch');
     if (donSearch) {

@@ -3412,3 +3412,18 @@ body {
   flex: 1 1 auto;
   margin-bottom: 0;
 }
+
+
+/* Управление сборами в панели команды */
+
+.camp-form-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.admin-campaigns {
+  display: flex;
+  flex-direction: column;
+}

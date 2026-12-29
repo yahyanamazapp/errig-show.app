@@ -26,6 +26,7 @@ const NOTIFICATIONS_FILE = path.join(DATA_DIR, 'notifications.json');
 const META_FILE = path.join(DATA_DIR, 'meta.json');
 const REQUISITES_FILE = path.join(DATA_DIR, 'requisites.json');
 const NEWS_FILE = path.join(DATA_DIR, 'news.json');
+const CAMPAIGNS_FILE = path.join(DATA_DIR, 'campaigns.json');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const NEWS_IMAGES_DIR = path.join(UPLOADS_DIR, 'news');
 
@@ -164,6 +165,33 @@ function persistNews() {
   writeJsonFile(NEWS_FILE, news);
 }
 
+function seedCampaignsFromData() {
+  const source = Array.isArray(PROJECT_DATA.campaigns) ? PROJECT_DATA.campaigns : [];
+  return source.map(function (c) {
+    const title = cleanText(String(c.title || ''), 160);
+    return {
+      id: String(c.id || ''),
+      category: cleanText(String(c.category || ''), 80) || 'Сбор',
+      title: title,
+      description: cleanMultiline(String(c.description || ''), 2000),
+      goal: Number(c.goal) > 0 ? Math.round(Number(c.goal)) : 0,
+      raised: Number(c.raised) > 0 ? Math.round(Number(c.raised)) : 0,
+      donors: Number(c.donors) > 0 ? Math.round(Number(c.donors)) : 0,
+      hidden: false,
+      createdAt: new Date().toISOString()
+    };
+  }).filter(function (c) {
+    return c.id && c.title;
+  });
+}
+
+let campaigns = readJsonFile(CAMPAIGNS_FILE, null);
+if (!Array.isArray(campaigns)) campaigns = seedCampaignsFromData();
+
+function persistCampaigns() {
+  writeJsonFile(CAMPAIGNS_FILE, campaigns);
+}
+
 /* ---------- Вспомогательные функции ---------- */
 
 function json(res, statusCode, payload) {
@@ -252,7 +280,7 @@ function maskEmail(email) {
 }
 
 function findCampaign(id) {
-  for (const c of PROJECT_DATA.campaigns) {
+  for (const c of campaigns) {
     if (c.id === id) return c;
   }
   return null;
@@ -329,45 +357,79 @@ function findNotification(id) {
 
 /* ---------- Сводка по сборам ---------- */
 
-function computeState() {
-  const campaigns = {};
-  let totalGoals = 0;
-  PROJECT_DATA.campaigns.forEach(function (c) {
-    campaigns[c.id] = { raised: Number(c.raised) || 0, donors: Number(c.donors) || 0 };
-    totalGoals += Number(c.goal) || 0;
+function isVisibleCampaign(c) {
+  return Boolean(c) && !c.hidden;
+}
+
+function campaignStatsAll() {
+  const stats = {};
+  campaigns.forEach(function (c) {
+    if (!c) return;
+    stats[c.id] = { raised: Number(c.raised) || 0, donors: Number(c.donors) || 0 };
   });
+  donations.forEach(function (d) {
+    if (!d || d.status !== 'succeeded') return;
+    if (d.campaignId === 'general') return;
+    const entry = stats[d.campaignId];
+    if (!entry) return;
+    entry.raised += d.amount;
+    if (!d.parentDonationId) entry.donors += 1;
+  });
+  return stats;
+}
+
+function computeState() {
+  const allStats = campaignStatsAll();
+  const visible = campaigns.filter(isVisibleCampaign);
+  const stateCampaigns = {};
+  let totalGoals = 0;
+  let totalRaised = 0;
+  let totalDonors = 0;
 
   let generalRaised = 0;
   donations.forEach(function (d) {
-    if (!d || d.status !== 'succeeded') return;
-    if (d.campaignId === 'general') {
-      generalRaised += d.amount;
-      return;
+    if (d && d.status === 'succeeded' && d.campaignId === 'general') {
+      generalRaised += Number(d.amount) || 0;
     }
-    const stats = campaigns[d.campaignId];
-    if (!stats) return;
-    stats.raised += d.amount;
-    if (!d.parentDonationId) stats.donors += 1;
   });
 
-  let totalRaised = generalRaised;
-  let totalDonors = 0;
-  PROJECT_DATA.campaigns.forEach(function (c) {
-    totalRaised += campaigns[c.id].raised;
-    totalDonors += campaigns[c.id].donors;
+  visible.forEach(function (c) {
+    const s = allStats[c.id] || { raised: Number(c.raised) || 0, donors: Number(c.donors) || 0 };
+    stateCampaigns[c.id] = { raised: s.raised, donors: s.donors };
+    totalGoals += Number(c.goal) || 0;
+    totalRaised += s.raised;
+    totalDonors += s.donors;
   });
+
+  totalRaised += generalRaised;
 
   return {
-    campaigns: campaigns,
+    campaigns: stateCampaigns,
     general: { raised: generalRaised },
     totals: {
       raised: totalRaised,
       goals: totalGoals,
       donors: totalDonors,
-      count: PROJECT_DATA.campaigns.length
+      count: visible.length
     },
     updatedAt: new Date().toISOString()
   };
+}
+
+function publicCampaignsList() {
+  const allStats = campaignStatsAll();
+  return campaigns.filter(isVisibleCampaign).map(function (c) {
+    const s = allStats[c.id] || { raised: Number(c.raised) || 0, donors: Number(c.donors) || 0 };
+    return {
+      id: c.id,
+      category: c.category || 'Сбор',
+      title: c.title,
+      description: c.description || '',
+      goal: Number(c.goal) || 0,
+      raised: s.raised,
+      donors: s.donors
+    };
+  });
 }
 
 /* ---------- ЮKassa ---------- */
@@ -1917,6 +1979,103 @@ async function handleAdminConfirmDonation(req, res, id) {
   return json(res, 200, { ok: true, donation: adminDonationItem(donation) });
 }
 
+function adminCampaignItem(c, stats) {
+  const s = stats && stats[c.id] ? stats[c.id] : { raised: Number(c.raised) || 0, donors: Number(c.donors) || 0 };
+  return {
+    id: c.id,
+    category: c.category || 'Сбор',
+    title: c.title,
+    description: c.description || '',
+    goal: Number(c.goal) || 0,
+    hidden: Boolean(c.hidden),
+    raised: s.raised,
+    donors: s.donors
+  };
+}
+
+function handleAdminCampaignsList(req, res) {
+  if (!requireAdmin(req, res)) return;
+  const stats = campaignStatsAll();
+  return json(res, 200, {
+    campaigns: campaigns.map(function (c) { return adminCampaignItem(c, stats); })
+  });
+}
+
+async function handleAdminSaveCampaign(req, res) {
+  if (!requireAdmin(req, res)) return;
+  let body;
+  try {
+    body = await readJsonBody(req, 16 * 1024);
+  } catch (err) {
+    return json(res, 400, { error: 'Некорректный формат запроса' });
+  }
+  const title = cleanText(String(body.title || ''), 160);
+  const category = cleanText(String(body.category || ''), 80) || 'Сбор';
+  const description = cleanMultiline(String(body.description || ''), 2000);
+  const goal = Math.round(Number(body.goal));
+  if (!title) return json(res, 400, { error: 'Укажите название сбора' });
+  if (!description) return json(res, 400, { error: 'Добавьте описание сбора' });
+  if (!isFinite(goal) || goal < 1) return json(res, 400, { error: 'Укажите цель сбора в рублях' });
+  if (goal > 100000000000) return json(res, 400, { error: 'Слишком большая цель сбора' });
+
+  const id = cleanText(String(body.id || ''), 64);
+  if (id) {
+    let existing = null;
+    for (const c of campaigns) {
+      if (c.id === id) {
+        existing = c;
+        break;
+      }
+    }
+    if (!existing) return json(res, 404, { error: 'Сбор не найден' });
+    existing.title = title;
+    existing.category = category;
+    existing.description = description;
+    existing.goal = goal;
+    existing.updatedAt = new Date().toISOString();
+    persistCampaigns();
+    return json(res, 200, { ok: true, campaign: adminCampaignItem(existing, campaignStatsAll()) });
+  }
+
+  const item = {
+    id: 'cmp_' + crypto.randomBytes(6).toString('hex'),
+    category: category,
+    title: title,
+    description: description,
+    goal: goal,
+    raised: 0,
+    donors: 0,
+    hidden: false,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+  campaigns.push(item);
+  persistCampaigns();
+  return json(res, 201, { ok: true, campaign: adminCampaignItem(item, campaignStatsAll()) });
+}
+
+async function handleAdminCampaignVisibility(req, res, id) {
+  if (!requireAdmin(req, res)) return;
+  let camp = null;
+  for (const c of campaigns) {
+    if (c.id === id) {
+      camp = c;
+      break;
+    }
+  }
+  if (!camp) return json(res, 404, { error: 'Сбор не найден' });
+  let body;
+  try {
+    body = await readJsonBody(req, 2048);
+  } catch (err) {
+    return json(res, 400, { error: 'Некорректный формат запроса' });
+  }
+  camp.hidden = Boolean(body.hidden);
+  camp.updatedAt = new Date().toISOString();
+  persistCampaigns();
+  return json(res, 200, { ok: true, campaign: adminCampaignItem(camp, campaignStatsAll()) });
+}
+
 function handleAdminGetTeamNotify(req, res) {
   if (!requireAdmin(req, res)) return;
   return json(res, 200, teamNotifySettings());
@@ -2176,6 +2335,10 @@ const server = http.createServer(async function (req, res) {
       return json(res, 200, publicRequisites());
     }
 
+    if (req.method === 'GET' && pathname === '/api/campaigns') {
+      return json(res, 200, { campaigns: publicCampaignsList() });
+    }
+
     if (req.method === 'GET' && pathname === '/api/news') {
       return handleNewsList(res);
     }
@@ -2218,6 +2381,16 @@ const server = http.createServer(async function (req, res) {
     }
     if (pathname === '/api/admin/requisites' && req.method === 'POST') {
       return await handleAdminSaveRequisites(req, res);
+    }
+    if (pathname === '/api/admin/campaigns' && req.method === 'GET') {
+      return handleAdminCampaignsList(req, res);
+    }
+    if (pathname === '/api/admin/campaigns' && req.method === 'POST') {
+      return await handleAdminSaveCampaign(req, res);
+    }
+    const adminCampaignVisMatch = pathname.match(/^\/api\/admin\/campaigns\/([^/]+)\/visibility$/);
+    if (adminCampaignVisMatch && req.method === 'POST') {
+      return await handleAdminCampaignVisibility(req, res, decodeURIComponent(adminCampaignVisMatch[1]));
     }
     if (pathname === '/api/admin/team-notify' && req.method === 'GET') {
       return handleAdminGetTeamNotify(req, res);

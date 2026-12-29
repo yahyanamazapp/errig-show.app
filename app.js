@@ -4,6 +4,7 @@
   'use strict';
 
   var DATA = window.ERRIG_DATA || { campaigns: [], stats: [], expenses: [], presets: [], minAmount: 100, maxAmount: 10000000 };
+  var campaigns = Array.isArray(DATA.campaigns) ? DATA.campaigns.slice() : [];
   var LS_THEME = 'errig_show_theme_v1';
   var LS_DONOR = 'errig_show_donor_token_v1';
   var liveState = null;
@@ -137,8 +138,8 @@
   }
 
   function findCampaign(id) {
-    for (var i = 0; i < DATA.campaigns.length; i++) {
-      if (DATA.campaigns[i].id === id) return DATA.campaigns[i];
+    for (var i = 0; i < campaigns.length; i++) {
+      if (campaigns[i].id === id) return campaigns[i];
     }
     return null;
   }
@@ -162,12 +163,12 @@
     var raised = 0;
     var goals = 0;
     var donors = 0;
-    DATA.campaigns.forEach(function (c) {
+    campaigns.forEach(function (c) {
       raised += c.raised;
       goals += c.goal;
       donors += c.donors;
     });
-    return { raised: raised, goals: goals, donors: donors, count: DATA.campaigns.length };
+    return { raised: raised, goals: goals, donors: donors, count: campaigns.length };
   }
 
   /* ---------- Рендер ---------- */
@@ -198,7 +199,7 @@
     if (totalEl) totalEl.textContent = formatMoney(t.raised);
     var bar = $('#totalBar');
     if (bar) bar.style.width = (t.goals > 0 ? clampPct((t.raised / t.goals) * 100) : 0) + '%';
-    var count = typeof t.count === 'number' ? t.count : DATA.campaigns.length;
+    var count = typeof t.count === 'number' ? t.count : campaigns.length;
     var countEl = $('#totalCount');
     if (countEl) countEl.textContent = formatNumber(count);
     var countLabel = $('#totalCountLabel');
@@ -212,7 +213,9 @@
   function renderCampaigns() {
     var grid = $('#campaignsGrid');
     if (!grid) return;
-    grid.innerHTML = DATA.campaigns.map(function (c) {
+    var emptyEl = $('#campaignsEmpty');
+    if (emptyEl) emptyEl.hidden = campaigns.length > 0;
+    grid.innerHTML = campaigns.map(function (c) {
       var s = campaignStats(c);
       var status = s.pct >= 100 ? 'Цель достигнута' : (s.pct >= 75 ? 'Почти цель' : 'Идёт сбор');
       return '<article class="campaign-card" data-id="' + escapeHtml(c.id) + '">' +
@@ -244,7 +247,7 @@
     var body = $('#reportsBody');
     if (!body) return;
     var t = totals();
-    var rows = DATA.campaigns.map(function (c) {
+    var rows = campaigns.map(function (c) {
       var s = campaignStats(c);
       return '<tr>' +
         '<td>' + escapeHtml(c.title) + '</td>' +
@@ -458,11 +461,16 @@
   function fillCampaignSelect() {
     var sel = $('#donateCampaign');
     if (!sel) return;
+    var prev = sel.value;
     var opts = ['<option value="general">На усмотрение проекта</option>'];
-    DATA.campaigns.forEach(function (c) {
+    campaigns.forEach(function (c) {
       opts.push('<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.title) + '</option>');
     });
     sel.innerHTML = opts.join('');
+    if (prev) {
+      sel.value = prev;
+      if (sel.selectedIndex < 0) sel.selectedIndex = 0;
+    }
   }
 
   function renderChips() {
@@ -1000,6 +1008,24 @@
     initDonateRequisitesCopy();
   }
 
+  function fetchCampaigns() {
+    if (typeof fetch !== 'function') return Promise.resolve();
+    return fetch('/api/campaigns', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then(function (resp) {
+        return resp.ok ? resp.json() : null;
+      })
+      .then(function (data) {
+        if (data && Array.isArray(data.campaigns)) {
+          campaigns = data.campaigns;
+          fillCampaignSelect();
+          updateAll();
+        }
+      })
+      .catch(function () {
+        /* сервер недоступен — остаются сборы из data.js */
+      });
+  }
+
   function openFromQuery() {
     var params = new URLSearchParams(window.location.search);
     if (params.get('donate') !== '1') return;
@@ -1054,10 +1080,13 @@
     fetchReports();
     fetchWall();
     fetchNews();
-    openFromQuery();
+    fetchCampaigns().then(function () {
+      openFromQuery();
+    });
     window.addEventListener('pageshow', function (e) {
       if (e.persisted) {
         fetchState();
+        fetchCampaigns();
         fetchReports();
         fetchWall();
         fetchNews();
@@ -1066,6 +1095,7 @@
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) {
         fetchState();
+        fetchCampaigns();
         fetchReports();
         fetchWall();
         fetchNews();
