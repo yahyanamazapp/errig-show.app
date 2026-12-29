@@ -856,11 +856,13 @@ let subscriptionsBusy = false;
 let lastSubscriptionsRun = 0;
 let lastRemindersRun = 0;
 let lastCampaignEndRun = 0;
+let lastMonthlyReportRun = 0;
 
 function processDueSubscriptions() {
   if (subscriptionsBusy) return;
   processSubscriptionReminders();
   processCampaignEndNotices();
+  processMonthlyTeamReport();
   if (!providerConfigured()) return;
   const now = Date.now();
   if (now - lastSubscriptionsRun < 30000) return;
@@ -1315,6 +1317,115 @@ function processCampaignEndNotices() {
     });
   });
   if (changed) persistMeta();
+}
+
+function previousMonthKey() {
+  const today = todayDateString();
+  let year = Number(today.slice(0, 4));
+  let month = Number(today.slice(5, 7)) - 1;
+  if (month < 1) {
+    month = 12;
+    year -= 1;
+  }
+  return year + '-' + (month < 10 ? '0' + month : String(month));
+}
+
+function monthTitleRu(monthKey) {
+  const months = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+  const m = Number(String(monthKey).slice(5, 7));
+  return (months[m - 1] || '') + ' ' + String(monthKey).slice(0, 4);
+}
+
+function processMonthlyTeamReport() {
+  const now = Date.now();
+  if (now - lastMonthlyReportRun < 30000) return;
+  lastMonthlyReportRun = now;
+  const key = previousMonthKey();
+  if (!key) return;
+  if (meta.monthlyTeamReport === key) return;
+
+  const settings = teamNotifySettings();
+  const hasEmail = Boolean(String(process.env.RESEND_API_KEY || '').trim());
+  if (!settings.email || !hasEmail) {
+    meta.monthlyTeamReport = key;
+    persistMeta();
+    console.log('Итоги месяца не отправлены (не задан e-mail команды или ключ Resend): ' + key);
+    return;
+  }
+
+  const methods = ['sbp', 'card', 'requisites'];
+  const total = { count: 0, amount: 0 };
+  const byMethod = {};
+  methods.forEach(function (m) {
+    byMethod[m] = { count: 0, amount: 0 };
+  });
+  const byCampaign = {};
+  donations.forEach(function (d) {
+    if (!d || d.status !== 'succeeded') return;
+    if (moscowMonthKey(d.paidAt || d.createdAt) !== key) return;
+    const amount = Number(d.amount) || 0;
+    total.count += 1;
+    total.amount += amount;
+    if (methods.indexOf(d.method) !== -1) {
+      byMethod[d.method].count += 1;
+      byMethod[d.method].amount += amount;
+    }
+    const campKey = d.campaignId && d.campaignId !== 'general' ? d.campaignId : 'general';
+    const entry = byCampaign[campKey] || { count: 0, amount: 0 };
+    entry.count += 1;
+    entry.amount += amount;
+    byCampaign[campKey] = entry;
+  });
+
+  let newSubscribers = 0;
+  notifications.forEach(function (n) {
+    if (n && n.createdAt && moscowMonthKey(n.createdAt) === key) newSubscribers += 1;
+  });
+
+  const title = monthTitleRu(key);
+  const subject = 'Итоги месяца «Ерриг Шоу» за ' + title;
+  const lines = [
+    'Итоги месяца «Ерриг Шоу» за ' + title,
+    '',
+    'Успешных пожертвований: ' + total.count + ' на сумму ' + formatRub(total.amount) + ' ₽.',
+    '',
+    'По способам оплаты:',
+    '— СБП: ' + byMethod.sbp.count + ' · ' + formatRub(byMethod.sbp.amount) + ' ₽',
+    '— Банковская карта: ' + byMethod.card.count + ' · ' + formatRub(byMethod.card.amount) + ' ₽',
+    '— Перевод по реквизитам: ' + byMethod.requisites.count + ' · ' + formatRub(byMethod.requisites.amount) + ' ₽',
+    '',
+    'Новых подписчиков уведомлений: ' + newSubscribers + '.',
+    '',
+    'Итоги по сборам:'
+  ];
+  const campaignLines = [];
+  campaigns.forEach(function (c) {
+    if (!c) return;
+    const entry = byCampaign[c.id];
+    if (!entry) return;
+    campaignLines.push('— ' + c.title + ': ' + entry.count + ' · ' + formatRub(entry.amount) + ' ₽');
+  });
+  if (byCampaign.general) {
+    campaignLines.push('— На усмотрение проекта: ' + byCampaign.general.count + ' · ' + formatRub(byCampaign.general.amount) + ' ₽');
+  }
+  if (campaignLines.length) {
+    campaignLines.forEach(function (line) {
+      lines.push(line);
+    });
+  } else {
+    lines.push('— Пожертвований в сборы не было.');
+  }
+  const base = currentBaseUrl();
+  if (base) {
+    lines.push('');
+    lines.push('Панель команды: ' + base + '/admin.html');
+  }
+
+  meta.monthlyTeamReport = key;
+  persistMeta();
+  sendResendEmail(settings.email, subject, lines.join('\n')).catch(function (err) {
+    console.error('Итоги месяца не отправлены (' + settings.email + '):', err.message);
+  });
 }
 
 /* ---------- Отчёты команды ---------- */
