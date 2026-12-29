@@ -1148,6 +1148,24 @@ async function telegramUrlForDonation(donation) {
   return 'https://t.me/' + username + '?start=' + encodeURIComponent(linkToken);
 }
 
+function ensureUnsubscribeToken(record) {
+  if (!record) return '';
+  if (typeof record.unsubscribeToken !== 'string' || !/^[a-f0-9]{24}$/.test(record.unsubscribeToken)) {
+    record.unsubscribeToken = crypto.randomBytes(12).toString('hex');
+    record.updatedAt = new Date().toISOString();
+    persistNotifications();
+  }
+  return record.unsubscribeToken;
+}
+
+function unsubscribeLinkLine(record) {
+  const token = ensureUnsubscribeToken(record);
+  if (!token) return '';
+  const base = currentBaseUrl();
+  if (!base) return '';
+  return '\n\n—\nОтписаться от уведомлений: ' + base + '/unsubscribe.html?token=' + encodeURIComponent(token);
+}
+
 async function sendResendEmail(to, subject, text) {
   const apiKey = String(process.env.RESEND_API_KEY || '').trim();
   if (!apiKey) return false;
@@ -1193,7 +1211,7 @@ function notifySubscribers(eventKey, subject, text) {
     if (n.events && n.events[eventKey] === false) return;
     if (n.email && hasEmail) {
       tasks.push(
-        sendResendEmail(n.email, subject, text).catch(function (err) {
+        sendResendEmail(n.email, subject, text + unsubscribeLinkLine(n)).catch(function (err) {
           console.error('E-mail уведомление не отправлено (' + n.email + '):', err.message);
         })
       );
@@ -1207,6 +1225,26 @@ function notifySubscribers(eventKey, subject, text) {
     }
   });
   return Promise.all(tasks);
+}
+
+async function handleNotificationUnsubscribe(req, res) {
+  let body;
+  try {
+    body = await readJsonBody(req, 4 * 1024);
+  } catch (err) {
+    return json(res, 400, { error: 'Некорректный формат запроса' });
+  }
+  const token = cleanText(String(body.token || ''), 64).toLowerCase();
+  if (!token) return json(res, 404, { error: 'Ссылка устарела', code: 'UNSUBSCRIBE_LINK_INVALID' });
+  const record = notifications.find(function (n) {
+    return n && typeof n.unsubscribeToken === 'string' && n.unsubscribeToken === token;
+  });
+  if (!record) return json(res, 404, { error: 'Ссылка устарела', code: 'UNSUBSCRIBE_LINK_INVALID' });
+  if (!record.active) return json(res, 200, { ok: true, status: 'already' });
+  record.active = false;
+  record.updatedAt = new Date().toISOString();
+  persistNotifications();
+  return json(res, 200, { ok: true, status: 'unsubscribed' });
 }
 
 /* ---------- Уведомления команде о новых пожертвованиях ---------- */
@@ -1824,7 +1862,7 @@ async function notifySubscribersAboutNews(item, baseUrl) {
     if (!n || !n.active) return null;
     const sends = [];
     if (n.email && hasEmail) {
-      sends.push(sendResendEmail(n.email, subject, text).then(function () {
+      sends.push(sendResendEmail(n.email, subject, text + unsubscribeLinkLine(n)).then(function () {
         result.email += 1;
         return true;
       }).catch(function (err) {
@@ -3115,6 +3153,8 @@ const STATIC_FILES = {
   '/offer.html': ['offer.html', 'text/html; charset=utf-8'],
   '/privacy.html': ['privacy.html', 'text/html; charset=utf-8'],
   '/legal.js': ['legal.js', 'application/javascript; charset=utf-8'],
+  '/unsubscribe.html': ['unsubscribe.html', 'text/html; charset=utf-8'],
+  '/unsubscribe.js': ['unsubscribe.js', 'application/javascript; charset=utf-8'],
   '/favicon.png': ['favicon.png', 'image/png'],
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
   '/assets/logo.png': ['assets/logo.png', 'image/png'],
@@ -3231,6 +3271,10 @@ const server = http.createServer(async function (req, res) {
     }
     if (pathname === '/api/cabinet/subscription/resume' && req.method === 'POST') {
       return await handleCabinetResumeSubscription(req, res);
+    }
+
+    if (pathname === '/api/notifications/unsubscribe' && req.method === 'POST') {
+      return await handleNotificationUnsubscribe(req, res);
     }
 
     if (pathname === '/api/admin/login' && req.method === 'POST') {
