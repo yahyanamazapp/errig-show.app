@@ -855,10 +855,12 @@ async function chargeSubscription(sub) {
 let subscriptionsBusy = false;
 let lastSubscriptionsRun = 0;
 let lastRemindersRun = 0;
+let lastCampaignEndRun = 0;
 
 function processDueSubscriptions() {
   if (subscriptionsBusy) return;
   processSubscriptionReminders();
+  processCampaignEndNotices();
   if (!providerConfigured()) return;
   const now = Date.now();
   if (now - lastSubscriptionsRun < 30000) return;
@@ -1276,6 +1278,43 @@ function maybeNotifyGoal(donation) {
   notifySubscribers('goals', subject, text).catch(function (err) {
     console.error('Рассылка о достижении цели:', err.message);
   });
+}
+
+function processCampaignEndNotices() {
+  const now = Date.now();
+  if (now - lastCampaignEndRun < 30000) return;
+  lastCampaignEndRun = now;
+  const completed = campaigns.filter(function (c) {
+    return isVisibleCampaign(c) && c.endsAt && isCampaignCompleted(c);
+  });
+  if (!completed.length) return;
+  if (!meta.campaignEndNotified || typeof meta.campaignEndNotified !== 'object') meta.campaignEndNotified = {};
+  const allStats = campaignStatsAll();
+  const hasEmail = Boolean(String(process.env.RESEND_API_KEY || '').trim());
+  const hasTelegram = Boolean(getTelegramToken());
+  const base = currentBaseUrl();
+  let changed = false;
+  completed.forEach(function (c) {
+    if (meta.campaignEndNotified[c.id] === c.endsAt) return;
+    meta.campaignEndNotified[c.id] = c.endsAt;
+    changed = true;
+    const stats = allStats[c.id] || { raised: Number(c.raised) || 0, donors: Number(c.donors) || 0 };
+    const goal = Number(c.goal) || 0;
+    const pct = goal > 0 ? Math.min(100, Math.round((stats.raised / goal) * 100)) : 0;
+    if (!hasEmail && !hasTelegram) {
+      console.log('Уведомление о завершении сбора не отправлено (каналы не настроены): ' + c.id);
+      return;
+    }
+    const subject = 'Сбор «' + c.title + '» завершён';
+    const text = 'Сбор «' + c.title + '» завершён.\n' +
+      'Собрано: ' + formatRub(stats.raised) + ' ₽ из ' + formatRub(goal) + ' ₽ (' + pct + '%).\n' +
+      'Спасибо всем, кто поддержал проект!' +
+      (base ? '\n\nПосмотреть сбор: ' + base + '/campaign.html?id=' + encodeURIComponent(c.id) : '');
+    notifySubscribers('campaigns', subject, text).catch(function (err) {
+      console.error('Рассылка о завершении сбора:', err.message);
+    });
+  });
+  if (changed) persistMeta();
 }
 
 /* ---------- Отчёты команды ---------- */
