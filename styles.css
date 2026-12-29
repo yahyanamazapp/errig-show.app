@@ -1678,6 +1678,32 @@ input[type="number"] {
   }
 }
 
+.wall-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.wall-filters .chip {
+  border: 1px solid var(--line);
+  border-radius: var(--pill);
+  padding: 8px 14px;
+  font-size: 13px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wall-filters .chip.is-active {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+
 .wall-panel {
   border: 1px solid var(--line-strong);
   background: var(--bg);

@@ -424,6 +424,32 @@
 
   /* ---------- Стена благодарности ---------- */
 
+  var wallCampaign = 'all';
+
+  function renderWallFilters() {
+    var wrap = $('#wallFilters');
+    if (!wrap) return;
+    var exists = wallCampaign === 'all';
+    if (!exists) {
+      for (var i = 0; i < campaigns.length; i++) {
+        if (campaigns[i].id === wallCampaign) {
+          exists = true;
+          break;
+        }
+      }
+      if (!exists) wallCampaign = 'all';
+    }
+    var html = ['<button type="button" class="chip' + (wallCampaign === 'all' ? ' is-active' : '') +
+      '" data-wall-campaign="all" aria-pressed="' + (wallCampaign === 'all' ? 'true' : 'false') + '">Все</button>'];
+    campaigns.forEach(function (c) {
+      var active = wallCampaign === c.id;
+      html.push('<button type="button" class="chip' + (active ? ' is-active' : '') +
+        '" data-wall-campaign="' + escapeHtml(c.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+        escapeHtml(c.title) + '</button>');
+    });
+    wrap.innerHTML = html.join('');
+  }
+
   function renderWall(data) {
     var feed = $('#wallFeed');
     var supportersEl = $('#wallSupporters');
@@ -467,7 +493,11 @@
 
   function fetchWall() {
     if (typeof fetch !== 'function') return Promise.resolve();
-    return fetch('/api/wall', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+    var url = '/api/wall';
+    if (wallCampaign && wallCampaign !== 'all') {
+      url += '?campaign=' + encodeURIComponent(wallCampaign);
+    }
+    return fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' })
       .then(function (resp) {
         return resp.ok ? resp.json() : null;
       })
@@ -1015,6 +1045,17 @@
         return;
       }
 
+      var wallFilter = target.closest('[data-wall-campaign]');
+      if (wallFilter) {
+        var nextCampaign = wallFilter.getAttribute('data-wall-campaign') || 'all';
+        if (nextCampaign !== wallCampaign) {
+          wallCampaign = nextCampaign;
+          renderWallFilters();
+          fetchWall();
+        }
+        return;
+      }
+
       var seg = target.closest('.seg-btn');
       if (seg) {
         modalState.monthly = seg.getAttribute('data-monthly') === '1';
@@ -1110,6 +1151,9 @@
       .then(function (data) {
         if (data && Array.isArray(data.campaigns)) {
           campaigns = data.campaigns;
+          var prevWallCampaign = wallCampaign;
+          renderWallFilters();
+          if (prevWallCampaign !== wallCampaign) fetchWall();
           fillCampaignSelect();
           updateAll();
         }
@@ -1165,6 +1209,7 @@
     renderStats();
     renderExpenses();
     fillCampaignSelect();
+    renderWallFilters();
     renderChips();
     if (modal) modal.setAttribute('tabindex', '-1');
     updateAll();
