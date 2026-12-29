@@ -430,6 +430,109 @@ function monthlyIncome(count) {
   });
 }
 
+function moscowYear(value) {
+  const key = moscowMonthKey(value);
+  return key ? key.slice(0, 4) : '';
+}
+
+function yearReportData(yearParam) {
+  const currentYear = todayDateString().slice(0, 4);
+  const yearsSet = {};
+  yearsSet[currentYear] = true;
+  donations.forEach(function (d) {
+    if (!d || d.status !== 'succeeded') return;
+    const y = moscowYear(d.paidAt || d.createdAt);
+    if (y) yearsSet[y] = true;
+  });
+  reports.forEach(function (r) {
+    if (!r) return;
+    const y = moscowYear(r.createdAt);
+    if (y) yearsSet[y] = true;
+  });
+  const years = Object.keys(yearsSet).sort(function (a, b) {
+    return b.localeCompare(a);
+  });
+  const requested = String(yearParam || '').trim();
+  const year = /^\d{4}$/.test(requested) && yearsSet[requested] ? requested : currentYear;
+
+  const monthly = [];
+  const monthIndex = {};
+  for (let m = 1; m <= 12; m++) {
+    const key = year + '-' + (m < 10 ? '0' + m : String(m));
+    monthIndex[key] = monthly.length;
+    monthly.push({ month: key, amount: 0, count: 0 });
+  }
+
+  let raised = 0;
+  let donationsCount = 0;
+  const donorsMap = {};
+  const byCampaign = {};
+  donations.forEach(function (d) {
+    if (!d || d.status !== 'succeeded') return;
+    const key = moscowMonthKey(d.paidAt || d.createdAt);
+    if (!key || key.slice(0, 4) !== year) return;
+    const amount = Number(d.amount) || 0;
+    raised += amount;
+    donationsCount += 1;
+    const idx = monthIndex[key];
+    if (idx !== undefined) {
+      monthly[idx].amount += amount;
+      monthly[idx].count += 1;
+    }
+    const name = cleanText(d.anonymous ? '' : (d.name || ''), 60);
+    if (name) donorsMap[name.toLowerCase()] = true;
+    const campKey = d.campaignId && d.campaignId !== 'general' ? d.campaignId : 'general';
+    const entry = byCampaign[campKey] || { amount: 0, count: 0 };
+    entry.amount += amount;
+    entry.count += 1;
+    byCampaign[campKey] = entry;
+  });
+
+  const campaignsList = Object.keys(byCampaign).map(function (id) {
+    const camp = id !== 'general' ? findCampaign(id) : null;
+    return {
+      id: id,
+      title: id === 'general' ? 'На усмотрение проекта' : (camp ? camp.title : 'Сбор'),
+      amount: Math.round(byCampaign[id].amount),
+      count: byCampaign[id].count
+    };
+  }).sort(function (a, b) {
+    return b.amount - a.amount;
+  });
+
+  const yearReports = publicReports()
+    .filter(function (r) {
+      return r && moscowYear(r.createdAt) === year;
+    })
+    .map(function (r) {
+      return {
+        id: r.id,
+        title: r.title,
+        campaignTitle: r.campaignTitle,
+        period: r.period || '',
+        income: r.income,
+        expensesTotal: r.expensesTotal,
+        balance: r.balance,
+        createdAt: r.createdAt
+      };
+    });
+
+  return {
+    year: year,
+    years: years,
+    totals: {
+      raised: Math.round(raised),
+      donations: donationsCount,
+      donors: Object.keys(donorsMap).length
+    },
+    monthly: monthly.map(function (item) {
+      return { month: item.month, amount: Math.round(item.amount), count: item.count };
+    }),
+    campaigns: campaignsList,
+    reports: yearReports
+  };
+}
+
 function campaignStatsAll() {
   const stats = {};
   campaigns.forEach(function (c) {
@@ -2974,6 +3077,8 @@ const STATIC_FILES = {
   '/dogovor.js': ['dogovor.js', 'application/javascript; charset=utf-8'],
   '/blagodar.html': ['blagodar.html', 'text/html; charset=utf-8'],
   '/blagodar.js': ['blagodar.js', 'application/javascript; charset=utf-8'],
+  '/itogi.html': ['itogi.html', 'text/html; charset=utf-8'],
+  '/itogi.js': ['itogi.js', 'application/javascript; charset=utf-8'],
   '/favicon.png': ['favicon.png', 'image/png'],
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
   '/assets/logo.png': ['assets/logo.png', 'image/png'],
@@ -3015,6 +3120,10 @@ const server = http.createServer(async function (req, res) {
       processDueSubscriptions();
       processTelegramUpdates();
       return json(res, 200, computeState());
+    }
+
+    if (req.method === 'GET' && pathname === '/api/year-report') {
+      return json(res, 200, yearReportData(url.searchParams.get('year')));
     }
 
     if (req.method === 'GET' && pathname === '/api/health') {

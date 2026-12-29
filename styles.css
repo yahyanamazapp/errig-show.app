@@ -1678,14 +1678,16 @@ input[type="number"] {
   }
 }
 
-.wall-filters {
+.wall-filters,
+.itogi-years {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 18px;
 }
 
-.wall-filters .chip {
+.wall-filters .chip,
+.itogi-years .chip {
   border: 1px solid var(--line);
   border-radius: var(--pill);
   padding: 8px 14px;
@@ -1698,7 +1700,8 @@ input[type="number"] {
   -webkit-tap-highlight-color: transparent;
 }
 
-.wall-filters .chip.is-active {
+.wall-filters .chip.is-active,
+.itogi-years .chip.is-active {
   background: var(--ink);
   color: var(--bg);
   border-color: var(--ink);
@@ -4258,5 +4261,50 @@ body.modal-open .to-top {
   .letter-figures > div,
   .letter-foot {
     break-inside: avoid;
+  }
+}
+
+/* Годовой отчёт */
+
+.monthly-chart-12 {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.monthly-chart-12 .monthly-bar {
+  height: 96px;
+}
+
+@media (min-width: 720px) {
+  .monthly-chart-12 {
+    grid-template-columns: repeat(12, 1fr);
+  }
+  .monthly-chart-12 .monthly-bar {
+    height: 130px;
+  }
+}
+
+.itogi-page .monthly-block {
+  margin-bottom: 18px;
+}
+
+.itogi-campaign-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+@media print {
+  .itogi-page .monthly-chart {
+    background: #ffffff !important;
+    border-color: #999999 !important;
+  }
+  .itogi-page .monthly-bar {
+    background: #ffffff !important;
+    border-color: #999999 !important;
+  }
+  .itogi-page .monthly-fill {
+    background: #000000 !important;
   }
 }
