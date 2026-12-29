@@ -482,9 +482,14 @@
       supportersEl.innerHTML = supporters.map(function (s, i) {
         var rank = String(i + 1);
         if (rank.length < 2) rank = '0' + rank;
+        var count = Number(s.count) || 0;
+        var badge = count >= 3
+          ? '<span class="wall-supporter-badge">Постоянный сторонник · ' +
+            escapeHtml(String(count)) + ' ' + plural(count, ['пожертвование', 'пожертвования', 'пожертвований']) + '</span>'
+          : '';
         return '<li class="wall-supporter">' +
           '<span class="wall-rank">' + rank + '</span>' +
-          '<span class="wall-supporter-name">' + escapeHtml(s.name) + '</span>' +
+          '<span class="wall-supporter-name">' + escapeHtml(s.name) + badge + '</span>' +
           '<span class="wall-supporter-total">' + formatMoney(s.total) + '</span>' +
           '</li>';
       }).join('');
