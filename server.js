@@ -2082,6 +2082,179 @@ async function handleAdminCampaignVisibility(req, res, id) {
   return json(res, 200, { ok: true, campaign: adminCampaignItem(camp, campaignStatsAll()) });
 }
 
+function collectBackupFiles() {
+  const files = [];
+  reports.forEach(function (r) {
+    (r.documents || []).forEach(function (doc) {
+      if (!doc || !doc.file) return;
+      try {
+        const buf = fs.readFileSync(path.join(reportDir(r.id), path.basename(doc.file)));
+        files.push({
+          kind: 'report',
+          reportId: r.id,
+          name: doc.file,
+          type: doc.type,
+          data: buf.toString('base64')
+        });
+      } catch (err) {
+        console.error('Резервная копия: не удалось прочитать документ отчёта:', err.message);
+      }
+    });
+  });
+  news.forEach(function (n) {
+    if (!n || !n.image || !n.image.file) return;
+    try {
+      const buf = fs.readFileSync(path.join(NEWS_IMAGES_DIR, path.basename(n.image.file)));
+      files.push({
+        kind: 'news',
+        newsId: n.id,
+        name: n.image.file,
+        type: n.image.type,
+        data: buf.toString('base64')
+      });
+    } catch (err) {
+      console.error('Резервная копия: не удалось прочитать изображение новости:', err.message);
+    }
+  });
+  return files;
+}
+
+function handleAdminBackup(req, res) {
+  if (!requireAdmin(req, res)) return;
+  const backup = {
+    format: 'errig-show-backup',
+    version: 1,
+    createdAt: new Date().toISOString(),
+    data: {
+      donations: donations,
+      subscriptions: subscriptions,
+      reports: reports,
+      news: news,
+      notifications: notifications,
+      requisites: requisites,
+      campaigns: campaigns,
+      meta: meta
+    },
+    files: collectBackupFiles()
+  };
+  const date = new Date().toISOString().slice(0, 10);
+  res.writeHead(200, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Disposition': 'attachment; filename="errig-show-backup-' + date + '.json"',
+    'Cache-Control': 'no-store'
+  });
+  res.end(JSON.stringify(backup));
+}
+
+function validateBackup(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return 'format';
+  if (body.format !== 'errig-show-backup') return 'format';
+  if (body.version !== 1) return 'version';
+  const d = body.data;
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return 'format';
+  const arrays = ['donations', 'subscriptions', 'reports', 'news', 'notifications', 'campaigns'];
+  for (const key of arrays) {
+    if (!Array.isArray(d[key])) return 'format';
+    for (const item of d[key]) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return 'format';
+    }
+  }
+  if (d.requisites !== undefined && d.requisites !== null && (typeof d.requisites !== 'object' || Array.isArray(d.requisites))) {
+    return 'format';
+  }
+  if (d.meta !== undefined && d.meta !== null && (typeof d.meta !== 'object' || Array.isArray(d.meta))) {
+    return 'format';
+  }
+  if (body.files !== undefined && !Array.isArray(body.files)) return 'format';
+  return null;
+}
+
+async function handleAdminRestore(req, res) {
+  if (!requireAdmin(req, res)) return;
+  let body;
+  try {
+    body = await readJsonBody(req, 64 * 1024 * 1024);
+  } catch (err) {
+    if (err.code === 'BODY_TOO_LARGE') return json(res, 413, { error: 'Файл резервной копии слишком большой' });
+    return json(res, 400, { error: 'Некорректный JSON в файле резервной копии' });
+  }
+  const problem = validateBackup(body);
+  if (problem === 'version') return json(res, 400, { error: 'Неподдерживаемая версия резервной копии' });
+  if (problem) return json(res, 400, { error: 'Файл не похож на резервную копию платформы' });
+
+  const d = body.data;
+  donations = d.donations;
+  subscriptions = d.subscriptions;
+  reports = d.reports;
+  news = d.news;
+  notifications = d.notifications;
+  requisites = normalizeRequisites(d.requisites || null);
+  campaigns = d.campaigns;
+  meta = d.meta && typeof d.meta === 'object' && !Array.isArray(d.meta) ? d.meta : {};
+
+  persistDonations();
+  persistSubscriptions();
+  persistReports();
+  persistNews();
+  persistNotifications();
+  persistRequisites();
+  persistCampaigns();
+  persistMeta();
+
+  try {
+    fs.rmSync(path.join(UPLOADS_DIR, 'reports'), { recursive: true, force: true });
+  } catch (err) {
+    console.error('Не удалось очистить документы отчётов:', err.message);
+  }
+  try {
+    fs.rmSync(NEWS_IMAGES_DIR, { recursive: true, force: true });
+  } catch (err) {
+    console.error('Не удалось очистить изображения новостей:', err.message);
+  }
+
+  let filesRestored = 0;
+  const files = Array.isArray(body.files) ? body.files : [];
+  for (const f of files) {
+    if (!f || typeof f !== 'object' || typeof f.data !== 'string') continue;
+    const fileName = path.basename(String(f.name || ''));
+    if (!fileName) continue;
+    let buf;
+    try {
+      buf = Buffer.from(f.data, 'base64');
+    } catch (err) {
+      continue;
+    }
+    if (!buf.length) continue;
+    try {
+      if (f.kind === 'report' && f.reportId) {
+        const dir = path.join(UPLOADS_DIR, 'reports', path.basename(String(f.reportId)));
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, fileName), buf);
+        filesRestored += 1;
+      } else if (f.kind === 'news') {
+        fs.mkdirSync(NEWS_IMAGES_DIR, { recursive: true });
+        fs.writeFileSync(path.join(NEWS_IMAGES_DIR, fileName), buf);
+        filesRestored += 1;
+      }
+    } catch (err) {
+      console.error('Резервная копия: не удалось восстановить файл:', err.message);
+    }
+  }
+
+  return json(res, 200, {
+    ok: true,
+    restored: {
+      donations: donations.length,
+      subscriptions: subscriptions.length,
+      reports: reports.length,
+      news: news.length,
+      notifications: notifications.length,
+      campaigns: campaigns.length,
+      files: filesRestored
+    }
+  });
+}
+
 function handleAdminGetTeamNotify(req, res) {
   if (!requireAdmin(req, res)) return;
   return json(res, 200, teamNotifySettings());
@@ -2410,6 +2583,12 @@ const server = http.createServer(async function (req, res) {
     }
     if (pathname === '/api/admin/team-notify' && req.method === 'POST') {
       return await handleAdminSaveTeamNotify(req, res);
+    }
+    if (pathname === '/api/admin/backup' && req.method === 'GET') {
+      return handleAdminBackup(req, res);
+    }
+    if (pathname === '/api/admin/restore' && req.method === 'POST') {
+      return await handleAdminRestore(req, res);
     }
     if (pathname === '/api/admin/donations' && req.method === 'GET') {
       return handleAdminDonations(req, res, url);

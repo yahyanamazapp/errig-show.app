@@ -1091,6 +1091,145 @@
       });
   }
 
+  /* ---------- Резервная копия данных ---------- */
+
+  var backupRestoring = false;
+
+  function downloadBackup() {
+    var btn = $('backupDownload');
+    show('backupError', false);
+    show('backupResult', false);
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Готовим копию…';
+    }
+    fetch('/api/admin/backup', {
+      headers: { Accept: 'application/json', 'X-Admin-Token': adminToken },
+      cache: 'no-store'
+    })
+      .then(function (resp) {
+        if (resp.status === 401) {
+          logout();
+          setText('adminLoginError', 'Неверный пароль панели');
+          show('adminLoginError', true);
+          return null;
+        }
+        if (!resp.ok) {
+          return resp.json().catch(function () { return {}; }).then(function (data) {
+            setText('backupError', (data && data.error) || 'Не удалось скачать копию');
+            show('backupError', true);
+            return null;
+          });
+        }
+        return resp.blob().then(function (blob) {
+          return { blob: blob };
+        });
+      })
+      .then(function (result) {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Скачать копию';
+        }
+        if (!result) return;
+        var d = new Date();
+        var name = 'errig-show-backup-' + d.getFullYear() + '-' +
+          ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + '.json';
+        var objectUrl = URL.createObjectURL(result.blob);
+        var link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = name;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 2000);
+      })
+      .catch(function () {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Скачать копию';
+        }
+        setText('backupError', 'Не удалось связаться с сервером');
+        show('backupError', true);
+      });
+  }
+
+  function restoreBackup(parsed, input) {
+    if (backupRestoring) return;
+    backupRestoring = true;
+    var btn = $('backupUploadBtn');
+    if (btn) btn.disabled = true;
+    adminRequest('POST', '/api/admin/restore', parsed).then(function (result) {
+      backupRestoring = false;
+      if (input) input.value = '';
+      if (btn) btn.disabled = false;
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) {
+        setText('backupError', (result.data && result.data.error) || 'Не удалось восстановить данные');
+        show('backupError', true);
+        return;
+      }
+      var r = (result.data && result.data.restored) || {};
+      setText('backupResult', 'Данные восстановлены: пожертвований — ' + (r.donations || 0) +
+        ', подписок — ' + (r.subscriptions || 0) +
+        ', отчётов — ' + (r.reports || 0) +
+        ', новостей — ' + (r.news || 0) +
+        ', сборов — ' + (r.campaigns || 0) +
+        ', файлов — ' + (r.files || 0) + '.');
+      show('backupResult', true);
+      loadOverview();
+      loadAdminCampaigns();
+      loadReportsList();
+      loadRequisites();
+      loadDonations();
+      loadAdminNews();
+      loadTeamNotify();
+    }).catch(function () {
+      backupRestoring = false;
+      if (input) input.value = '';
+      if (btn) btn.disabled = false;
+      setText('backupError', 'Не удалось связаться с сервером');
+      show('backupError', true);
+    });
+  }
+
+  function handleBackupFileChoose() {
+    var input = $('backupFile');
+    if (!input || !input.files || !input.files[0]) return;
+    var file = input.files[0];
+    show('backupError', false);
+    show('backupResult', false);
+    var reader = new FileReader();
+    reader.onload = function () {
+      var text = String(reader.result || '');
+      var parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch (e) {
+        setText('backupError', 'Файл не похож на JSON — выберите файл резервной копии');
+        show('backupError', true);
+        input.value = '';
+        return;
+      }
+      if (!parsed || typeof parsed !== 'object' || parsed.format !== 'errig-show-backup') {
+        setText('backupError', 'Файл не похож на резервную копию платформы');
+        show('backupError', true);
+        input.value = '';
+        return;
+      }
+      if (!window.confirm('Восстановить данные из файла? Все текущие данные платформы (пожертвования, отчёты, новости, сборы и настройки) будут заменены.')) {
+        input.value = '';
+        return;
+      }
+      restoreBackup(parsed, input);
+    };
+    reader.onerror = function () {
+      setText('backupError', 'Не удалось прочитать файл');
+      show('backupError', true);
+      input.value = '';
+    };
+    reader.readAsText(file);
+  }
+
   /* ---------- Вход ---------- */
 
   function enterPanel() {
@@ -1257,6 +1396,15 @@
           toggleCampaignVisibility(toggleBtn.getAttribute('data-toggle-campaign'), !isHidden, toggleBtn);
         }
       });
+    }
+
+    var backupDownload = $('backupDownload');
+    if (backupDownload) backupDownload.addEventListener('click', downloadBackup);
+    var backupUploadBtn = $('backupUploadBtn');
+    var backupFile = $('backupFile');
+    if (backupUploadBtn && backupFile) {
+      backupUploadBtn.addEventListener('click', function () { backupFile.click(); });
+      backupFile.addEventListener('change', handleBackupFileChoose);
     }
 
     var donSearch = $('donSearch');

@@ -285,6 +285,18 @@
             <div id="adminNews"></div>
             <p class="panel-lead" id="adminNewsEmpty" hidden>Новостей пока нет.</p>
           </div>
+
+          <div class="panel-card">
+            <h2>Резервная копия данных</h2>
+            <p class="panel-lead">Один JSON-файл со всеми данными платформы: пожертвования, подписки, отчёты с документами, новости с изображениями, подписчики уведомлений, сборы, реквизиты и настройки. Скачайте копию, чтобы данные не потерялись при перезапуске контейнера, и загрузите её обратно для восстановления.</p>
+            <p class="form-error" role="alert" id="backupError" hidden></p>
+            <p class="field-hint" id="backupResult" hidden></p>
+            <div class="camp-form-actions">
+              <button type="button" class="btn btn-solid" id="backupDownload">Скачать копию</button>
+              <button type="button" class="btn btn-ghost" id="backupUploadBtn">Загрузить копию</button>
+              <input id="backupFile" type="file" accept=".json,application/json" hidden>
+            </div>
+          </div>
         </div>
       </div>
     </div>
