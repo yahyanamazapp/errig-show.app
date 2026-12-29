@@ -3043,3 +3043,90 @@ body {
 .status-copy {
   margin-top: 12px;
 }
+
+
+/* Журнал пожертвований в панели команды */
+
+.donations-filters {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0 12px;
+}
+
+@media (min-width: 760px) {
+  .donations-filters {
+    grid-template-columns: 1.3fr 1fr 1fr;
+  }
+}
+
+.donations-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  -webkit-overflow-scrolling: touch;
+}
+
+.donations-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 860px;
+  font-size: 0.84rem;
+}
+
+.donations-table th,
+.donations-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.donations-table th {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.donations-table td.num,
+.donations-table th.num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.donations-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.donations-table td:nth-child(8) {
+  overflow-wrap: anywhere;
+}
+
+.donation-status {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid var(--line);
+  border-radius: var(--pill);
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+.donation-status.is-success {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+
+.donations-table .btn-sm {
+  padding: 6px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}

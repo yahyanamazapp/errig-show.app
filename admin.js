@@ -141,6 +141,10 @@
         return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.title) + '</option>';
       }).join('');
     }
+    var donSel = $('donCampaign');
+    if (donSel) {
+      donSel.innerHTML = '<option value="all">Все направления</option>' + opts.join('');
+    }
   }
 
   /* ---------- Состояние ---------- */
@@ -505,6 +509,110 @@
     });
   }
 
+  /* ---------- Журнал пожертвований ---------- */
+
+  var donationsSearchTimer = null;
+  var donationsLoading = false;
+
+  function donationStatusLabel(status) {
+    if (status === 'succeeded') return 'Оплачено';
+    if (status === 'pending') return 'Ожидает оплаты';
+    if (status === 'pending_transfer') return 'Ожидает перевода';
+    if (status === 'canceled') return 'Отменён';
+    return status || '';
+  }
+
+  function donationMethodLabel(d) {
+    if (d.method === 'requisites') return 'Перевод по реквизитам';
+    if (d.method === 'sbp') return 'СБП';
+    if (d.method === 'card') return 'Банковская карта';
+    return d.methodTitle || d.method || '';
+  }
+
+  function renderDonations(data) {
+    var body = $('donationsBody');
+    if (!body) return;
+    var list = (data && data.donations) || [];
+    var totals = (data && data.totals) || { count: 0, amount: 0, paid: 0, awaiting: 0 };
+    setText('donTotals', 'Найдено: ' + totals.count + ' · Сумма: ' + formatMoney(totals.amount) +
+      ' · Оплачено: ' + formatMoney(totals.paid) + ' · Ожидает: ' + formatMoney(totals.awaiting));
+    if (!list.length) {
+      body.innerHTML = '';
+      show('donationsEmpty', true);
+      return;
+    }
+    show('donationsEmpty', false);
+    body.innerHTML = list.map(function (d) {
+      var statusClass = 'donation-status' + (d.status === 'succeeded' ? ' is-success' : '');
+      var nameCell = d.anonymous ? 'Анонимно' : (d.name ? d.name : '—');
+      var emailCell = d.email ? d.email : '—';
+      var action = '';
+      if (d.method === 'requisites' && d.status === 'pending_transfer') {
+        action = '<button type="button" class="btn btn-solid btn-sm" data-confirm-donation="' + escapeHtml(d.id) + '">Отметить полученным</button>';
+      }
+      return '<tr>' +
+        '<td>' + escapeHtml(d.number || '') + '</td>' +
+        '<td>' + escapeHtml(formatDateTime(d.createdAt)) + '</td>' +
+        '<td class="num">' + formatMoney(d.amount) + (d.monthly ? ' / мес.' : '') + '</td>' +
+        '<td>' + escapeHtml(d.campaignTitle || '') + '</td>' +
+        '<td>' + escapeHtml(donationMethodLabel(d)) + '</td>' +
+        '<td><span class="' + statusClass + '">' + escapeHtml(donationStatusLabel(d.status)) + '</span></td>' +
+        '<td>' + escapeHtml(nameCell) + '</td>' +
+        '<td>' + escapeHtml(emailCell) + '</td>' +
+        '<td>' + action + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  function loadDonations() {
+    if (donationsLoading) return;
+    var qEl = $('donSearch');
+    var campEl = $('donCampaign');
+    var statusEl = $('donStatus');
+    var params = [];
+    var q = qEl ? qEl.value.trim() : '';
+    if (q) params.push('q=' + encodeURIComponent(q));
+    if (campEl && campEl.value && campEl.value !== 'all') params.push('campaign=' + encodeURIComponent(campEl.value));
+    if (statusEl && statusEl.value && statusEl.value !== 'all') params.push('status=' + encodeURIComponent(statusEl.value));
+    var url = '/api/admin/donations' + (params.length ? '?' + params.join('&') : '');
+    donationsLoading = true;
+    show('donationsError', false);
+    adminRequest('GET', url).then(function (result) {
+      donationsLoading = false;
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) {
+        setText('donationsError', (result.data && result.data.error) || 'Не удалось загрузить пожертвования');
+        show('donationsError', true);
+        return;
+      }
+      renderDonations(result.data);
+    }).catch(function () {
+      donationsLoading = false;
+      setText('donationsError', 'Не удалось связаться с сервером');
+      show('donationsError', true);
+    });
+  }
+
+  function confirmDonation(id, btn) {
+    if (!window.confirm('Отметить перевод полученным? Запись станет оплаченной и зачислится в выбранный сбор.')) return;
+    btn.disabled = true;
+    adminRequest('POST', '/api/admin/donations/' + encodeURIComponent(id) + '/confirm').then(function (result) {
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) {
+        btn.disabled = false;
+        setText('donationsError', (result.data && result.data.error) || 'Не удалось подтвердить перевод');
+        show('donationsError', true);
+        return;
+      }
+      loadDonations();
+      loadOverview();
+    }).catch(function () {
+      btn.disabled = false;
+      setText('donationsError', 'Не удалось связаться с сервером');
+      show('donationsError', true);
+    });
+  }
+
   /* ---------- Вход ---------- */
 
   function enterPanel() {
@@ -513,6 +621,7 @@
     loadOverview();
     loadReportsList();
     loadRequisites();
+    loadDonations();
   }
 
   function login() {
@@ -643,6 +752,31 @@
 
     var reqSaveBtn = $('reqSave');
     if (reqSaveBtn) reqSaveBtn.addEventListener('click', saveRequisites);
+
+    var donSearch = $('donSearch');
+    if (donSearch) {
+      donSearch.addEventListener('input', function () {
+        if (donationsSearchTimer) window.clearTimeout(donationsSearchTimer);
+        donationsSearchTimer = window.setTimeout(function () {
+          donationsSearchTimer = null;
+          loadDonations();
+        }, 350);
+      });
+    }
+    var donCampaign = $('donCampaign');
+    if (donCampaign) donCampaign.addEventListener('change', loadDonations);
+    var donStatus = $('donStatus');
+    if (donStatus) donStatus.addEventListener('change', loadDonations);
+    var donBody = $('donationsBody');
+    if (donBody) {
+      donBody.addEventListener('click', function (e) {
+        var target = e.target;
+        if (!target || !target.closest) return;
+        var btn = target.closest('[data-confirm-donation]');
+        if (!btn) return;
+        confirmDonation(btn.getAttribute('data-confirm-donation'), btn);
+      });
+    }
 
     addExpenseRow();
     updateReportTotals();

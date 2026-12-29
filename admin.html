@@ -90,6 +90,56 @@
           </div>
 
           <div class="panel-card">
+            <h2>Пожертвования</h2>
+            <p class="panel-lead">Все поступления на платформе. Переводы по реквизитам подтверждаются вручную — после подтверждения запись зачисляется в выбранный сбор.</p>
+            <div class="donations-filters">
+              <div class="field">
+                <label class="field-label" for="donSearch">Поиск</label>
+                <input id="donSearch" class="input" type="search" placeholder="Номер пожертвования или e-mail" autocomplete="off">
+              </div>
+              <div class="field">
+                <label class="field-label" for="donCampaign">Направление</label>
+                <div class="select-wrap">
+                  <select id="donCampaign" class="input"></select>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="donStatus">Статус</label>
+                <div class="select-wrap">
+                  <select id="donStatus" class="input">
+                    <option value="all">Все статусы</option>
+                    <option value="succeeded">Оплачено</option>
+                    <option value="pending">Ожидает оплаты</option>
+                    <option value="pending_transfer">Ожидает перевода</option>
+                    <option value="canceled">Отменён</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <p class="report-totals" id="donTotals">Загружаем…</p>
+            <p class="form-error" role="alert" id="donationsError" hidden></p>
+            <div class="donations-table-wrap">
+              <table class="donations-table" aria-label="Журнал пожертвований">
+                <thead>
+                  <tr>
+                    <th>Номер</th>
+                    <th>Дата</th>
+                    <th class="num">Сумма</th>
+                    <th>Направление</th>
+                    <th>Способ</th>
+                    <th>Статус</th>
+                    <th>Имя</th>
+                    <th>E-mail</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="donationsBody"></tbody>
+              </table>
+            </div>
+            <p class="panel-lead" id="donationsEmpty" hidden>По выбранным условиям пожертвований нет.</p>
+          </div>
+
+          <div class="panel-card">
             <h2>Новый отчёт</h2>
             <form id="reportForm" novalidate>
               <div class="field">

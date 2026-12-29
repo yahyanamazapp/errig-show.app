@@ -1574,6 +1574,82 @@ async function handleAdminSaveRequisites(req, res) {
   return json(res, 200, { ok: true, requisites: publicRequisites() });
 }
 
+function adminDonationItem(d) {
+  return {
+    id: d.id,
+    number: d.number,
+    createdAt: d.createdAt,
+    paidAt: d.paidAt || null,
+    amount: d.amount,
+    monthly: Boolean(d.monthly),
+    campaignId: d.campaignId || 'general',
+    campaignTitle: campaignTitle(d.campaignId),
+    method: d.method,
+    methodTitle: d.paymentMethodTitle || null,
+    status: d.status,
+    name: d.anonymous ? '' : (d.name || ''),
+    anonymous: Boolean(d.anonymous),
+    email: d.email || ''
+  };
+}
+
+function handleAdminDonations(req, res, url) {
+  if (!requireAdmin(req, res)) return;
+  const q = cleanText(String(url.searchParams.get('q') || ''), 120).toLowerCase();
+  const campaign = String(url.searchParams.get('campaign') || 'all');
+  const status = String(url.searchParams.get('status') || 'all');
+
+  const filtered = donations
+    .filter(function (d) {
+      if (!d) return false;
+      if (campaign !== 'all' && (d.campaignId || 'general') !== campaign) return false;
+      if (status !== 'all' && d.status !== status) return false;
+      if (q) {
+        const num = String(d.number || '').toLowerCase();
+        const mail = String(d.email || '').toLowerCase();
+        if (num.indexOf(q) === -1 && mail.indexOf(q) === -1) return false;
+      }
+      return true;
+    })
+    .slice()
+    .sort(function (a, b) {
+      return String(b.createdAt).localeCompare(String(a.createdAt));
+    });
+
+  let amount = 0;
+  let paid = 0;
+  let awaiting = 0;
+  filtered.forEach(function (d) {
+    const value = Number(d.amount) || 0;
+    amount += value;
+    if (d.status === 'succeeded') paid += value;
+    if (d.status === 'pending' || d.status === 'pending_transfer') awaiting += value;
+  });
+
+  return json(res, 200, {
+    donations: filtered.slice(0, 500).map(adminDonationItem),
+    totals: { count: filtered.length, amount: amount, paid: paid, awaiting: awaiting }
+  });
+}
+
+async function handleAdminConfirmDonation(req, res, id) {
+  if (!requireAdmin(req, res)) return;
+  const donation = findDonationById(id);
+  if (!donation) return json(res, 404, { error: 'Пожертвование не найдено' });
+  if (donation.method !== 'requisites') {
+    return json(res, 400, { error: 'Подтвердить вручную можно только перевод по реквизитам' });
+  }
+  if (donation.status !== 'pending_transfer') {
+    return json(res, 400, { error: 'Этот перевод уже обработан' });
+  }
+  donation.status = 'succeeded';
+  donation.paidAt = new Date().toISOString();
+  donation.confirmedBy = 'admin';
+  persistDonations();
+  maybeNotifyGoal(donation);
+  return json(res, 200, { ok: true, donation: adminDonationItem(donation) });
+}
+
 function handleAdminOverview(req, res) {
   if (!requireAdmin(req, res)) return;
   const emailCount = notifications.filter(function (n) { return n && n.active && n.email; }).length;
@@ -1838,6 +1914,13 @@ const server = http.createServer(async function (req, res) {
     }
     if (pathname === '/api/admin/requisites' && req.method === 'POST') {
       return await handleAdminSaveRequisites(req, res);
+    }
+    if (pathname === '/api/admin/donations' && req.method === 'GET') {
+      return handleAdminDonations(req, res, url);
+    }
+    const adminConfirmMatch = pathname.match(/^\/api\/admin\/donations\/([^/]+)\/confirm$/);
+    if (adminConfirmMatch && req.method === 'POST') {
+      return await handleAdminConfirmDonation(req, res, decodeURIComponent(adminConfirmMatch[1]));
     }
     if (pathname === '/api/admin/reports' && req.method === 'POST') {
       return await handleAdminCreateReport(req, res);
