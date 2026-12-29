@@ -3,7 +3,7 @@ FROM node:22-slim
 ENV NODE_ENV=production
 WORKDIR /app
 
-COPY server.js index.html styles.css data.js app.js payment.html payment.js cabinet.html cabinet.js admin.html admin.js campaign.html campaign.js favicon.png apple-touch-icon.png ./
+COPY server.js index.html styles.css data.js app.js payment.html payment.js cabinet.html cabinet.js admin.html admin.js campaign.html campaign.js report.html report.js favicon.png apple-touch-icon.png ./
 COPY assets ./assets
 
 EXPOSE 8080

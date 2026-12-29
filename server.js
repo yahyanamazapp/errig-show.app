@@ -1713,6 +1713,12 @@ function handleReportsList(res) {
   return json(res, 200, { reports: publicReports() });
 }
 
+function handleReportGet(res, reportId) {
+  const report = reports.find(function (r) { return r.id === reportId; });
+  if (!report) return json(res, 404, { error: 'Отчёт не найден' });
+  return json(res, 200, { report: publicReport(report) });
+}
+
 function handleReportDocument(res, reportId, docId) {
   const report = reports.find(function (r) { return r.id === reportId; });
   if (!report) return json(res, 404, { error: 'Отчёт не найден' });
@@ -2268,6 +2274,8 @@ const STATIC_FILES = {
   '/admin.js': ['admin.js', 'application/javascript; charset=utf-8'],
   '/campaign.html': ['campaign.html', 'text/html; charset=utf-8'],
   '/campaign.js': ['campaign.js', 'application/javascript; charset=utf-8'],
+  '/report.html': ['report.html', 'text/html; charset=utf-8'],
+  '/report.js': ['report.js', 'application/javascript; charset=utf-8'],
   '/favicon.png': ['favicon.png', 'image/png'],
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
   '/assets/logo.png': ['assets/logo.png', 'image/png'],
@@ -2353,6 +2361,11 @@ const server = http.createServer(async function (req, res) {
 
     if (req.method === 'GET' && pathname === '/api/reports') {
       return handleReportsList(res);
+    }
+
+    const reportGetMatch = pathname.match(/^\/api\/reports\/([^/]+)$/);
+    if (req.method === 'GET' && reportGetMatch) {
+      return handleReportGet(res, decodeURIComponent(reportGetMatch[1]));
     }
 
     const reportDocMatch = pathname.match(/^\/api\/reports\/([^/]+)\/documents\/([^/]+)$/);

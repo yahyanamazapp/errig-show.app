@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Отчёт — Ерриг Шоу</title>
+  <meta name="description" content="Отчёт проекта «Ерриг Шоу»: поступления, расходы, остаток и подтверждающие документы.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0b0b'/%3E%3Ctext x='32' y='41' font-family='Arial, sans-serif' font-size='24' font-weight='700' fill='%23ffffff' text-anchor='middle'%3E%D0%95%D0%A8%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('errig_show_theme_v1');
+        if (t !== 'dark' && t !== 'light') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Перейти к содержанию</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand" aria-label="Ерриг Шоу — на главную">
+        <span class="brand-mark" aria-hidden="true"><img src="assets/logo-mark.png" alt="" width="180" height="180"></span>
+        <span class="brand-text">
+          <strong>ЕРРИГ ШОУ</strong>
+          <small>платформа поддержки</small>
+        </span>
+      </a>
+
+      <nav class="nav" aria-label="Основная навигация">
+        <a href="index.html#works">Работы</a>
+        <a href="index.html#campaigns">Сборы</a>
+        <a href="index.html#about">О проекте</a>
+        <a href="index.html#help">Как помочь</a>
+        <a href="index.html#transparency">Прозрачность</a>
+        <a href="cabinet.html">Кабинет</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" aria-pressed="false">
+          <span class="theme-dot" aria-hidden="true"></span>
+          <span class="theme-toggle-label" id="themeToggleLabel">Белая тема</span>
+        </button>
+        <a class="btn btn-solid btn-sm" href="index.html?donate=1#campaigns">Поддержать</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="section report-page" id="reportTop">
+      <div class="container" id="reportContent">
+        <a class="back-link" href="index.html#transparency">← Все отчёты</a>
+
+        <div class="report-page-head">
+          <div class="report-page-tags">
+            <span class="tag" id="reportCampaign">Отчёт</span>
+            <span class="report-date" id="reportDate"></span>
+          </div>
+          <h1 id="reportTitle">Загружаем отчёт…</h1>
+          <p class="report-page-period" id="reportPeriod" hidden></p>
+        </div>
+
+        <dl class="report-page-figures">
+          <div>
+            <dt>Поступления</dt>
+            <dd id="reportIncome">0 ₽</dd>
+          </div>
+          <div>
+            <dt>Расходы</dt>
+            <dd id="reportExpenses">0 ₽</dd>
+          </div>
+          <div>
+            <dt>Остаток</dt>
+            <dd id="reportBalance">0 ₽</dd>
+          </div>
+        </dl>
+
+        <div class="report-panel" id="reportExpensesBlock" hidden>
+          <h2>Расходы по статьям</h2>
+          <ul class="report-page-expenses" id="reportExpensesList"></ul>
+        </div>
+
+        <div class="report-panel" id="reportNoteBlock" hidden>
+          <h2>Комментарий и итоги</h2>
+          <p class="report-page-note" id="reportNote"></p>
+        </div>
+
+        <div class="report-panel" id="reportDocsBlock" hidden>
+          <h2>Документы</h2>
+          <div class="report-page-docs" id="reportDocs"></div>
+        </div>
+
+        <div class="report-page-actions">
+          <button type="button" class="btn btn-solid btn-lg" id="printReportBtn">Распечатать</button>
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="report-panel report-notfound" id="reportNotFound" hidden>
+          <h2>Отчёт не найден</h2>
+          <p class="panel-lead">Возможно, ссылка устарела. Посмотрите все опубликованные отчёты в разделе «Прозрачность».</p>
+          <a class="btn btn-solid" href="index.html#transparency">Все отчёты</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="contacts">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a href="index.html" class="footer-logo" aria-label="Ерриг Шоу — на главную">
+            <img src="assets/logo.png" alt="Ерриг Шоу" width="2049" height="1230">
+          </a>
+          <p class="footer-about">Развлекательный медиаспортивный проект из Ингушетии: реалити-шоу, автоквесты, детская рубрика, школьные турниры и медиафутбол.</p>
+        </div>
+        <div>
+          <p class="footer-title">Разделы</p>
+          <ul class="footer-links">
+            <li><a href="index.html#works">Проделанные работы</a></li>
+            <li><a href="index.html#news">Новости</a></li>
+            <li><a href="index.html#campaigns">Сборы</a></li>
+            <li><a href="index.html#about">О проекте</a></li>
+            <li><a href="index.html#help">Как помочь</a></li>
+            <li><a href="index.html#transparency">Прозрачность</a></li>
+            <li><a href="cabinet.html">Личный кабинет</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="footer-title">Каналы</p>
+          <ul class="footer-links">
+            <li><a href="https://www.youtube.com/@ERRIG_SHOW" target="_blank" rel="noopener">YouTube @ERRIG_SHOW</a></li>
+            <li><a href="https://vk.com/errig_show" target="_blank" rel="noopener">ВКонтакте</a></li>
+            <li><a href="https://t.me/+XVV_SczlVEQwNTRi" target="_blank" rel="noopener">Telegram</a></li>
+            <li><a href="https://t.me/ErrigShowBot" target="_blank" rel="noopener">Telegram-бот @ErrigShowBot</a></li>
+            <li><a href="https://www.instagram.com/errig_show" target="_blank" rel="noopener">Instagram</a></li>
+            <li><a href="https://xn----etbfm6aia2a7b.xn--p1ai/" target="_blank" rel="noopener">ерриг-шоу.рф</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="footer-title">Реквизиты</p>
+          <ul class="footer-links footer-plain">
+            <li>АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ)</li>
+            <li>ИНН 0600021267</li>
+            <li>ОГРН 1250600002839</li>
+            <li>г. Карабулак, ул. Чапаева, двлд. 12</li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ). Все права защищены.</span>
+        <span>Платформа поддержки · <a href="admin.html">Панель команды</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <noscript>
+    <div class="noscript">Для отображения отчёта включите JavaScript.</div>
+  </noscript>
+
+  <script src="report.js"></script>
+</body>
+</html>

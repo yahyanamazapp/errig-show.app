@@ -303,7 +303,7 @@
           '<span class="tag">' + escapeHtml(r.campaignTitle || 'На усмотрение проекта') + '</span>' +
           '<span class="report-date">' + escapeHtml(formatDateTime(r.createdAt)) + '</span>' +
         '</div>' +
-        '<h4 class="report-title">' + escapeHtml(r.title) + '</h4>' +
+        '<h4 class="report-title"><a class="report-title-link" href="report.html?id=' + encodeURIComponent(r.id) + '">' + escapeHtml(r.title) + '</a></h4>' +
         (r.period ? '<p class="report-period">Период: ' + escapeHtml(r.period) + '</p>' : '') +
         '<dl class="report-figures">' +
           '<div><dt>Поступления</dt><dd>' + formatMoney(r.income) + '</dd></div>' +
@@ -313,6 +313,7 @@
         (expenses ? '<ul class="report-expenses">' + expenses + '</ul>' : '') +
         (r.note ? '<p class="report-note">' + escapeHtml(r.note) + '</p>' : '') +
         (docs ? '<div class="report-docs">' + docs + '</div>' : '') +
+        '<a class="report-open" href="report.html?id=' + encodeURIComponent(r.id) + '">Открыть отчёт →</a>' +
         '</article>';
     }).join('');
   }

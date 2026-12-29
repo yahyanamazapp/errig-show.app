@@ -3427,3 +3427,190 @@ body {
   display: flex;
   flex-direction: column;
 }
+
+
+/* Страница отчёта */
+
+.report-page {
+  padding-top: 30px;
+}
+
+.report-page-head {
+  margin-bottom: 24px;
+}
+
+.report-page-tags {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.report-page-head h1 {
+  font-size: clamp(1.9rem, 6vw, 3.2rem);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+  margin: 0 0 8px;
+  text-wrap: balance;
+}
+
+.report-page-period {
+  color: var(--muted);
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+.report-page-figures {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+@media (min-width: 640px) {
+  .report-page-figures {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.report-page-figures > div {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-elev);
+  padding: 16px 18px;
+}
+
+.report-page-figures dt {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.report-page-figures dd {
+  margin: 4px 0 0;
+  font-size: clamp(1.2rem, 3vw, 1.6rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.report-panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  padding: 22px;
+  margin-bottom: 16px;
+}
+
+.report-panel h2 {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  margin: 0 0 12px;
+}
+
+.report-page-expenses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.report-page-expenses li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.93rem;
+}
+
+.report-page-expenses li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.report-page-expenses li span:last-child {
+  white-space: nowrap;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-page-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.report-page-docs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.report-page-actions {
+  margin-top: 20px;
+}
+
+.report-notfound {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.report-title-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.report-title-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.report-open {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media print {
+  body {
+    background: #ffffff;
+    color: #000000;
+  }
+  .site-header,
+  .site-footer,
+  .back-link,
+  .report-page-actions,
+  .noscript {
+    display: none !important;
+  }
+  .report-page {
+    padding: 0 !important;
+  }
+  .report-page .container {
+    max-width: none;
+    padding: 0 !important;
+  }
+  .report-panel,
+  .report-page-figures > div {
+    border-color: #999999 !important;
+    background: #ffffff !important;
+    break-inside: avoid;
+  }
+  .report-page-figures dd,
+  .report-page-note,
+  .report-page-expenses li,
+  .report-page-docs a {
+    color: #000000 !important;
+  }
+}
