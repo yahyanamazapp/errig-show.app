@@ -38,6 +38,7 @@
         <a href="#help">Как помочь</a>
         <a href="#transparency">Прозрачность</a>
         <a href="#faq">Вопросы</a>
+        <a href="cabinet.html">Кабинет</a>
       </nav>
 
       <div class="header-actions">
@@ -221,6 +222,29 @@
       </div>
     </section>
 
+    <!-- WALL OF THANKS -->
+    <section class="section" id="wall">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Стена благодарности</p>
+          <h2>Спасибо каждому</h2>
+          <p class="section-lead">Здесь появляются имена тех, кто поддержал проект, и последние пожертвования. Анонимные пожертвования не показывают имя и комментарий.</p>
+        </div>
+        <div class="wall-grid">
+          <div class="wall-panel">
+            <h3 class="wall-title">Последние пожертвования</h3>
+            <ul class="wall-feed" id="wallFeed"></ul>
+            <p class="wall-empty" id="wallFeedEmpty" hidden>Пока нет пожертвований — станьте первым.</p>
+          </div>
+          <div class="wall-panel">
+            <h3 class="wall-title">Сторонники проекта</h3>
+            <ol class="wall-supporters" id="wallSupporters"></ol>
+            <p class="wall-empty" id="wallSupportersEmpty" hidden>Здесь появятся имена сторонников проекта.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- TRANSPARENCY -->
     <section class="section" id="transparency">
       <div class="container">
@@ -311,6 +335,15 @@
           </table>
         </div>
         <p class="section-note">Сводка обновляется автоматически вместе с поступлениями на платформе.</p>
+
+        <div class="reports-block">
+          <div class="reports-block-head">
+            <h3>Отчёты команды</h3>
+            <p class="reports-lead">Опубликованные отчёты о поступлениях и расходах по сборам с подтверждающими документами.</p>
+          </div>
+          <div class="report-cards" id="reportsList"></div>
+          <p class="reports-empty" id="reportsEmpty" hidden>Команда ещё не опубликовала отчёты. Как только отчёт появится, он будет здесь.</p>
+        </div>
       </div>
     </section>
 
@@ -373,6 +406,7 @@
             <li><a href="#help">Как помочь</a></li>
             <li><a href="#transparency">Прозрачность</a></li>
             <li><a href="#faq">Вопросы</a></li>
+            <li><a href="cabinet.html">Личный кабинет</a></li>
           </ul>
         </div>
         <div>
@@ -397,7 +431,7 @@
       </div>
       <div class="footer-bottom">
         <span>© 2026 АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ). Все права защищены.</span>
-        <span>Платформа поддержки проекта · Версия 1.0</span>
+        <span>Платформа поддержки · <a href="admin.html">Панель команды</a></span>
       </div>
     </div>
   </footer>
@@ -465,6 +499,10 @@
           <label class="checkbox">
             <input type="checkbox" id="donateAnonymous">
             <span>Пожертвовать анонимно</span>
+          </label>
+          <label class="checkbox">
+            <input type="checkbox" id="donateNotify">
+            <span>Присылать уведомления о новых сборах, достижении целей и отчётах на этот e-mail</span>
           </label>
           <p class="form-error" role="alert" id="step2Error" hidden></p>
           <p class="field-hint">E-mail нужен для отправки электронного чека; данные не передаются третьим лицам.</p>

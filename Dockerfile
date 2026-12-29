@@ -3,7 +3,7 @@ FROM node:22-slim
 ENV NODE_ENV=production
 WORKDIR /app
 
-COPY server.js index.html styles.css data.js app.js payment.html payment.js ./
+COPY server.js index.html styles.css data.js app.js payment.html payment.js cabinet.html cabinet.js admin.html admin.js ./
 
 EXPOSE 8080
 

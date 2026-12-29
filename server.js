@@ -2,8 +2,10 @@
 
 /*
  * ЕРРИГ ШОУ — платформа поддержки.
- * Сервер без внешних зависимостей: статические файлы, сводка сборов и приём
- * пожертвований через ЮKassa (СБП и банковские карты) с чеками и статусами.
+ * Сервер без внешних зависимостей: статические файлы, сводка сборов, приём
+ * пожертвований через ЮKassa (СБП и банковские карты), чеки, статусы,
+ * ежемесячные подписки, кабинет жертвователя, публичные отчёты, стена
+ * благодарности и уведомления (e-mail через Resend, Telegram-бот).
  */
 
 const http = require('node:http');
@@ -19,8 +21,22 @@ const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = path.join(ROOT, 'data');
 const DONATIONS_FILE = path.join(DATA_DIR, 'donations.json');
 const SUBSCRIPTIONS_FILE = path.join(DATA_DIR, 'subscriptions.json');
+const REPORTS_FILE = path.join(DATA_DIR, 'reports.json');
+const NOTIFICATIONS_FILE = path.join(DATA_DIR, 'notifications.json');
+const META_FILE = path.join(DATA_DIR, 'meta.json');
+const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 
 const YOOKASSA_BASE = String(process.env.YOOKASSA_API_URL || 'https://api.yookassa.ru/v3').replace(/\/+$/, '');
+const RESEND_API_URL = 'https://api.resend.com/emails';
+
+const DOC_TYPES = {
+  'application/pdf': 'pdf',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp'
+};
+const MAX_DOC_SIZE = 4 * 1024 * 1024;
+const MAX_DOCS_PER_REPORT = 4;
 
 function loadProjectData() {
   try {
@@ -38,6 +54,11 @@ function loadProjectData() {
 const PROJECT_DATA = loadProjectData();
 const MIN_AMOUNT = Number(PROJECT_DATA.minAmount) > 0 ? Number(PROJECT_DATA.minAmount) : 100;
 const MAX_AMOUNT = Number(PROJECT_DATA.maxAmount) > 0 ? Number(PROJECT_DATA.maxAmount) : 10000000;
+const rubFmt = new Intl.NumberFormat('ru-RU');
+
+function formatRub(value) {
+  return rubFmt.format(Math.round(Number(value) || 0));
+}
 
 /* ---------- Хранилище (файлы в data/; в контейнере живут до перезапуска) ---------- */
 
@@ -52,7 +73,7 @@ function readJsonFile(file, fallback) {
 function writeJsonFile(file, value) {
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = file + '.' + process.pid + '.tmp';
+    const tmp = file + '.' + process.pid + '.' + Math.random().toString(36).slice(2) + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
     fs.renameSync(tmp, file);
   } catch (err) {
@@ -64,6 +85,12 @@ let donations = readJsonFile(DONATIONS_FILE, []);
 if (!Array.isArray(donations)) donations = [];
 let subscriptions = readJsonFile(SUBSCRIPTIONS_FILE, []);
 if (!Array.isArray(subscriptions)) subscriptions = [];
+let reports = readJsonFile(REPORTS_FILE, []);
+if (!Array.isArray(reports)) reports = [];
+let notifications = readJsonFile(NOTIFICATIONS_FILE, []);
+if (!Array.isArray(notifications)) notifications = [];
+let meta = readJsonFile(META_FILE, {});
+if (!meta || typeof meta !== 'object' || Array.isArray(meta)) meta = {};
 
 function persistDonations() {
   writeJsonFile(DONATIONS_FILE, donations);
@@ -71,6 +98,18 @@ function persistDonations() {
 
 function persistSubscriptions() {
   writeJsonFile(SUBSCRIPTIONS_FILE, subscriptions);
+}
+
+function persistReports() {
+  writeJsonFile(REPORTS_FILE, reports);
+}
+
+function persistNotifications() {
+  writeJsonFile(NOTIFICATIONS_FILE, notifications);
+}
+
+function persistMeta() {
+  writeJsonFile(META_FILE, meta);
 }
 
 /* ---------- Вспомогательные функции ---------- */
@@ -111,11 +150,40 @@ function readBody(req, limitBytes) {
   });
 }
 
+async function readJsonBody(req, limitBytes) {
+  let raw;
+  try {
+    raw = await readBody(req, limitBytes);
+  } catch (err) {
+    const tooLarge = new Error('BODY_TOO_LARGE');
+    tooLarge.code = 'BODY_TOO_LARGE';
+    throw tooLarge;
+  }
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (err) {
+    const bad = new Error('BAD_JSON');
+    bad.code = 'BAD_JSON';
+    throw bad;
+  }
+}
+
 function cleanText(value, maxLength) {
   if (typeof value !== 'string') return '';
   return value
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLength);
+}
+
+function cleanMultiline(value, maxLength) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/\r\n/g, '\n')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .trim()
     .slice(0, maxLength);
 }
@@ -152,6 +220,14 @@ function newId(prefix) {
   return prefix + crypto.randomBytes(12).toString('hex');
 }
 
+function newDonorToken() {
+  return crypto.randomBytes(16).toString('hex');
+}
+
+function isValidDonorToken(value) {
+  return typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
+}
+
 function genDonationNumber() {
   const year = new Date().getUTCFullYear();
   for (let i = 0; i < 5; i++) {
@@ -178,9 +254,23 @@ function findSubscription(id) {
   return null;
 }
 
+function findDonationById(id) {
+  for (const d of donations) {
+    if (d.id === id) return d;
+  }
+  return null;
+}
+
 function findDonationByPaymentId(paymentId) {
   for (const d of donations) {
     if (d.providerPaymentId === paymentId) return d;
+  }
+  return null;
+}
+
+function findNotification(id) {
+  for (const n of notifications) {
+    if (n.id === id) return n;
   }
   return null;
 }
@@ -392,6 +482,7 @@ function createSubscriptionFromDonation(donation, paymentMethod) {
     name: donation.anonymous ? '' : (donation.name || ''),
     email: donation.email || '',
     anonymous: Boolean(donation.anonymous),
+    donorToken: donation.donorToken || null,
     useReceipt: !donation.receiptSkipped && receiptEnabled() && Boolean(donation.email),
     failures: 0,
     lastChargeAt: donation.paidAt || now.toISOString(),
@@ -507,6 +598,8 @@ async function chargeSubscription(sub) {
     email: sub.email || '',
     comment: '',
     anonymous: Boolean(sub.anonymous),
+    donorToken: sub.donorToken || null,
+    notify: false,
     provider: 'yookassa',
     providerPaymentId: null,
     confirmationUrl: null,
@@ -565,6 +658,7 @@ async function chargeSubscription(sub) {
   donations.push(charge);
   if (payment.status === 'succeeded' || payment.status === 'canceled') {
     applyProviderPayment(charge, payment);
+    if (payment.status === 'succeeded') maybeNotifyGoal(charge);
   }
   persistDonations();
   persistSubscriptions();
@@ -596,6 +690,413 @@ function processDueSubscriptions() {
       subscriptionsBusy = false;
     }
   })();
+}
+
+/* ---------- Уведомления ---------- */
+
+function getTelegramToken() {
+  return String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+}
+
+let botInfoCache = null;
+
+async function getBotUsername() {
+  const token = getTelegramToken();
+  if (!token) return null;
+  if (botInfoCache && botInfoCache.token === token && Date.now() - botInfoCache.fetchedAt < 60 * 60 * 1000) {
+    return botInfoCache.username;
+  }
+  try {
+    const res = await fetch('https://api.telegram.org/bot' + token + '/getMe', { signal: AbortSignal.timeout(10000) });
+    const data = await res.json();
+    if (data && data.ok && data.result && data.result.username) {
+      botInfoCache = { token: token, username: String(data.result.username), fetchedAt: Date.now() };
+      return botInfoCache.username;
+    }
+    console.error('Telegram getMe: ' + (data && data.description ? data.description : 'нет ответа'));
+  } catch (err) {
+    console.error('Telegram getMe недоступен:', err.message);
+  }
+  return null;
+}
+
+function ensureNotificationByEmail(email) {
+  const norm = String(email || '').trim().toLowerCase();
+  if (!norm) return null;
+  let record = null;
+  for (const n of notifications) {
+    if (n.email && String(n.email).toLowerCase() === norm) {
+      record = n;
+      break;
+    }
+  }
+  const nowIso = new Date().toISOString();
+  if (!record) {
+    record = {
+      id: newId('n_'),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      email: norm,
+      active: true,
+      events: { campaigns: true, goals: true, reports: true },
+      telegramChatId: null,
+      telegramUsername: '',
+      telegramLinkToken: ''
+    };
+    notifications.push(record);
+  } else {
+    record.email = norm;
+    record.active = true;
+    if (!record.events || typeof record.events !== 'object') {
+      record.events = { campaigns: true, goals: true, reports: true };
+    }
+    record.updatedAt = nowIso;
+  }
+  persistNotifications();
+  return record;
+}
+
+function attachNotificationToDonation(donation) {
+  if (!donation || !donation.notify || !isValidEmail(donation.email)) return;
+  const record = ensureNotificationByEmail(donation.email);
+  if (record) donation.notificationId = record.id;
+}
+
+function prepareTelegramLink(record) {
+  if (!record || record.telegramChatId) return null;
+  if (!getTelegramToken()) return null;
+  if (!record.telegramLinkToken) {
+    record.telegramLinkToken = crypto.randomBytes(12).toString('hex');
+    record.updatedAt = new Date().toISOString();
+    persistNotifications();
+  }
+  return record.telegramLinkToken;
+}
+
+async function telegramUrlForDonation(donation) {
+  if (!donation || !donation.notificationId) return null;
+  const record = findNotification(donation.notificationId);
+  if (!record || record.telegramChatId) return null;
+  const linkToken = prepareTelegramLink(record);
+  if (!linkToken) return null;
+  const username = await getBotUsername();
+  if (!username) return null;
+  return 'https://t.me/' + username + '?start=' + encodeURIComponent(linkToken);
+}
+
+async function sendResendEmail(to, subject, text) {
+  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+  if (!apiKey) return false;
+  const from = String(process.env.NOTIFY_FROM || 'ЕРРИГ ШОУ <onboarding@resend.dev>');
+  const res = await fetch(RESEND_API_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + apiKey,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ from: from, to: [to], subject: subject, text: text }),
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error('Resend HTTP ' + res.status + ': ' + body.slice(0, 300));
+  }
+  return true;
+}
+
+async function sendTelegramMessage(chatId, text) {
+  const token = getTelegramToken();
+  if (!token) return false;
+  const res = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, text: text, disable_web_page_preview: true }),
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error('Telegram HTTP ' + res.status + ': ' + body.slice(0, 300));
+  }
+  return true;
+}
+
+function notifySubscribers(eventKey, subject, text) {
+  const hasEmail = Boolean(String(process.env.RESEND_API_KEY || '').trim());
+  const hasTelegram = Boolean(getTelegramToken());
+  const tasks = [];
+  notifications.forEach(function (n) {
+    if (!n || !n.active) return;
+    if (n.events && n.events[eventKey] === false) return;
+    if (n.email && hasEmail) {
+      tasks.push(
+        sendResendEmail(n.email, subject, text).catch(function (err) {
+          console.error('E-mail уведомление не отправлено (' + n.email + '):', err.message);
+        })
+      );
+    }
+    if (n.telegramChatId && hasTelegram) {
+      tasks.push(
+        sendTelegramMessage(n.telegramChatId, subject + '\n\n' + text).catch(function (err) {
+          console.error('Telegram-уведомление не отправлено:', err.message);
+        })
+      );
+    }
+  });
+  return Promise.all(tasks);
+}
+
+let telegramBusy = false;
+let lastTelegramRun = 0;
+let telegramOffset = 0;
+
+function processTelegramUpdates() {
+  const token = getTelegramToken();
+  if (!token || telegramBusy) return;
+  const now = Date.now();
+  if (now - lastTelegramRun < 15000) return;
+  lastTelegramRun = now;
+  telegramBusy = true;
+  (async function () {
+    try {
+      const url = 'https://api.telegram.org/bot' + token + '/getUpdates?timeout=0&limit=50' +
+        (telegramOffset ? '&offset=' + telegramOffset : '');
+      const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      const data = await res.json();
+      if (!data || !data.ok || !Array.isArray(data.result)) return;
+      for (const update of data.result) {
+        if (typeof update.update_id === 'number') telegramOffset = Math.max(telegramOffset, update.update_id + 1);
+        const message = update.message || update.edited_message;
+        if (!message || !message.chat || !message.text) continue;
+        const text = String(message.text).trim();
+        const chatId = message.chat.id;
+        if (text.indexOf('/start') === 0) {
+          const parts = text.split(/\s+/);
+          const linkToken = parts[1] || '';
+          let record = null;
+          if (linkToken) {
+            for (const n of notifications) {
+              if (n.telegramLinkToken === linkToken) {
+                record = n;
+                break;
+              }
+            }
+          }
+          if (record) {
+            record.telegramChatId = chatId;
+            record.telegramUsername = message.from && message.from.username ? String(message.from.username) : '';
+            record.telegramLinkToken = '';
+            record.active = true;
+            record.updatedAt = new Date().toISOString();
+            persistNotifications();
+            await sendTelegramMessage(chatId, 'Готово! Вы подписаны на уведомления проекта «Ерриг Шоу»: новые сборы, достижение целей и публикация отчётов.').catch(function () {});
+          }
+        } else if (text.indexOf('/stop') === 0) {
+          let changed = false;
+          notifications.forEach(function (n) {
+            if (n.telegramChatId === chatId) {
+              n.telegramChatId = null;
+              n.updatedAt = new Date().toISOString();
+              changed = true;
+            }
+          });
+          if (changed) {
+            persistNotifications();
+            await sendTelegramMessage(chatId, 'Уведомления в Telegram отключены. Спасибо, что были с нами!').catch(function () {});
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Telegram updates error:', err.message);
+    } finally {
+      telegramBusy = false;
+    }
+  })();
+}
+
+/* ---------- События для уведомлений ---------- */
+
+function maybeNotifyGoal(donation) {
+  if (!donation || donation.status !== 'succeeded') return;
+  if (!donation.campaignId || donation.campaignId === 'general') return;
+  const campaign = findCampaign(donation.campaignId);
+  if (!campaign || !(Number(campaign.goal) > 0)) return;
+  const state = computeState();
+  const stats = state.campaigns[campaign.id];
+  if (!stats || stats.raised < Number(campaign.goal)) return;
+  if (!meta.goalsNotified || typeof meta.goalsNotified !== 'object') meta.goalsNotified = {};
+  if (meta.goalsNotified[campaign.id] === Number(campaign.goal)) return;
+  meta.goalsNotified[campaign.id] = Number(campaign.goal);
+  persistMeta();
+  const subject = 'Цель сбора «' + campaign.title + '» достигнута!';
+  const text = 'Сбор «' + campaign.title + '» собрал ' + formatRub(stats.raised) + ' ₽ при цели ' +
+    formatRub(campaign.goal) + ' ₽. Спасибо всем, кто поддержал проект!';
+  notifySubscribers('goals', subject, text).catch(function (err) {
+    console.error('Рассылка о достижении цели:', err.message);
+  });
+}
+
+/* ---------- Отчёты команды ---------- */
+
+function publicReport(report) {
+  const expenses = Array.isArray(report.expenses) ? report.expenses : [];
+  const expensesTotal = expenses.reduce(function (sum, e) { return sum + (Number(e.amount) || 0); }, 0);
+  const income = Number(report.income) || 0;
+  return {
+    id: report.id,
+    campaignId: report.campaignId || 'general',
+    campaignTitle: campaignTitle(report.campaignId),
+    title: report.title,
+    period: report.period || '',
+    income: income,
+    expenses: expenses.map(function (e) { return { label: e.label, amount: Number(e.amount) || 0 }; }),
+    expensesTotal: expensesTotal,
+    balance: income - expensesTotal,
+    note: report.note || '',
+    createdAt: report.createdAt,
+    documents: (report.documents || []).map(function (doc) {
+      return {
+        id: doc.id,
+        name: doc.name,
+        type: doc.type,
+        size: doc.size,
+        url: '/api/reports/' + encodeURIComponent(report.id) + '/documents/' + encodeURIComponent(doc.id)
+      };
+    })
+  };
+}
+
+function publicReports() {
+  return reports
+    .slice()
+    .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); })
+    .map(publicReport);
+}
+
+function reportDir(reportId) {
+  return path.join(UPLOADS_DIR, 'reports', reportId);
+}
+
+function removeReportFiles(reportId) {
+  try {
+    fs.rmSync(reportDir(reportId), { recursive: true, force: true });
+  } catch (err) {
+    console.error('Не удалось удалить файлы отчёта:', err.message);
+  }
+}
+
+/* ---------- Стена благодарности ---------- */
+
+function publicWall(limit) {
+  const maxRecent = Math.max(5, Math.min(50, Number(limit) || 20));
+  const supportersMap = new Map();
+  const recent = [];
+
+  const succeeded = donations
+    .filter(function (d) { return d && d.status === 'succeeded'; })
+    .slice()
+    .sort(function (a, b) {
+      return String(b.paidAt || b.createdAt).localeCompare(String(a.paidAt || a.createdAt));
+    });
+
+  succeeded.forEach(function (d) {
+    const name = cleanText(d.anonymous ? '' : (d.name || ''), 60);
+    if (!name) return;
+    const key = name.toLowerCase();
+    const entry = supportersMap.get(key) || { name: name, total: 0, count: 0 };
+    entry.total += Number(d.amount) || 0;
+    entry.count += 1;
+    supportersMap.set(key, entry);
+  });
+
+  const supporters = Array.from(supportersMap.values())
+    .sort(function (a, b) { return b.total - a.total; })
+    .slice(0, 30);
+
+  succeeded.forEach(function (d) {
+    if (recent.length >= maxRecent) return;
+    if (d.parentDonationId) return;
+    const anonymous = Boolean(d.anonymous);
+    const displayName = anonymous ? 'Аноним' : (cleanText(d.name || '', 60) || 'Друг проекта');
+    recent.push({
+      name: displayName,
+      anonymous: anonymous,
+      amount: Number(d.amount) || 0,
+      monthly: Boolean(d.monthly),
+      campaignTitle: campaignTitle(d.campaignId),
+      comment: anonymous ? '' : cleanText(d.comment || '', 200),
+      createdAt: d.paidAt || d.createdAt
+    });
+  });
+
+  return { supporters: supporters, recent: recent };
+}
+
+/* ---------- Кабинет жертвователя ---------- */
+
+function getDonorTokenFromRequest(req) {
+  const token = String(req.headers['x-donor-token'] || '').trim().toLowerCase();
+  return isValidDonorToken(token) ? token : '';
+}
+
+function cabinetPayload(token) {
+  const own = donations
+    .filter(function (d) { return d && d.donorToken === token; })
+    .slice()
+    .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+
+  const ownSubs = subscriptions
+    .filter(function (s) { return s && s.donorToken === token; })
+    .slice()
+    .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+
+  let totalSupported = 0;
+  own.forEach(function (d) {
+    if (d.status === 'succeeded') totalSupported += Number(d.amount) || 0;
+  });
+
+  let donorName = '';
+  let donorEmail = '';
+  for (const d of own) {
+    if (!donorName && d.name && !d.anonymous) donorName = d.name;
+    if (!donorEmail && d.email) donorEmail = d.email;
+    if (donorName && donorEmail) break;
+  }
+
+  return {
+    totalSupported: totalSupported,
+    donationsCount: own.length,
+    donor: { name: donorName, email: donorEmail },
+    donations: own.map(function (d) {
+      return {
+        id: d.id,
+        number: d.number,
+        createdAt: d.createdAt,
+        paidAt: d.paidAt || null,
+        amount: d.amount,
+        monthly: Boolean(d.monthly),
+        method: d.method,
+        methodTitle: d.paymentMethodTitle || null,
+        campaignId: d.campaignId,
+        campaignTitle: campaignTitle(d.campaignId),
+        status: d.status,
+        isRenewal: Boolean(d.parentDonationId)
+      };
+    }),
+    subscriptions: ownSubs.map(function (s) {
+      return {
+        id: s.id,
+        createdAt: s.createdAt,
+        amount: s.amount,
+        methodType: s.methodType,
+        title: s.title || 'Сохранённый способ оплаты',
+        campaignId: s.campaignId,
+        campaignTitle: campaignTitle(s.campaignId),
+        active: Boolean(s.active),
+        nextChargeAt: s.nextChargeAt || null,
+        lastChargeAt: s.lastChargeAt || null
+      };
+    })
+  };
 }
 
 /* ---------- Публичное представление пожертвования ---------- */
@@ -648,19 +1149,11 @@ function requestBaseUrl(req) {
 }
 
 async function handleCreateDonation(req, res) {
-  let raw;
+  let body;
   try {
-    raw = await readBody(req, 32 * 1024);
+    body = await readJsonBody(req, 32 * 1024);
   } catch (err) {
-    return json(res, 413, { error: 'Слишком большой запрос' });
-  }
-  let body = {};
-  try {
-    body = raw ? JSON.parse(raw) : {};
-  } catch (err) {
-    return json(res, 400, { error: 'Некорректный формат запроса' });
-  }
-  if (!body || typeof body !== 'object') {
+    if (err.code === 'BODY_TOO_LARGE') return json(res, 413, { error: 'Слишком большой запрос' });
     return json(res, 400, { error: 'Некорректный формат запроса' });
   }
 
@@ -684,6 +1177,8 @@ async function handleCreateDonation(req, res) {
   const email = cleanText(body.email, 120).toLowerCase();
   const anonymous = Boolean(body.anonymous);
   const monthly = Boolean(body.monthly) && method !== 'requisites';
+  const notify = Boolean(body.notify);
+  const donorToken = isValidDonorToken(body.donorToken) ? body.donorToken : newDonorToken();
 
   if (method !== 'requisites' && !isValidEmail(email)) {
     return json(res, 400, { error: 'Укажите корректный e-mail — на него придёт электронный чек' });
@@ -705,6 +1200,9 @@ async function handleCreateDonation(req, res) {
     email: email,
     comment: comment,
     anonymous: anonymous,
+    donorToken: donorToken,
+    notify: notify,
+    notificationId: null,
     provider: method === 'requisites' ? null : 'yookassa',
     providerPaymentId: null,
     confirmationUrl: null,
@@ -716,7 +1214,14 @@ async function handleCreateDonation(req, res) {
     parentDonationId: null
   };
 
+  if (notify && isValidEmail(email)) {
+    donation.notify = true;
+  } else {
+    donation.notify = false;
+  }
+
   if (method === 'requisites') {
+    attachNotificationToDonation(donation);
     donations.push(donation);
     persistDonations();
     return json(res, 201, {
@@ -724,6 +1229,7 @@ async function handleCreateDonation(req, res) {
       number: donation.number,
       status: donation.status,
       method: method,
+      donorToken: donorToken,
       paymentPageUrl: '/payment.html?id=' + encodeURIComponent(donation.id)
     });
   }
@@ -750,13 +1256,16 @@ async function handleCreateDonation(req, res) {
       return json(res, 502, { error: 'Платёжная система не вернула ссылку на оплату. Попробуйте ещё раз.' });
     }
 
+    attachNotificationToDonation(donation);
     donations.push(donation);
     persistDonations();
+    if (donation.status === 'succeeded') maybeNotifyGoal(donation);
     return json(res, 201, {
       id: donation.id,
       number: donation.number,
       status: donation.status,
       method: method,
+      donorToken: donorToken,
       confirmationUrl: donation.confirmationUrl,
       paymentPageUrl: '/payment.html?id=' + encodeURIComponent(donation.id)
     });
@@ -778,10 +1287,13 @@ async function handleCreateDonation(req, res) {
 }
 
 async function handleGetDonation(res, id) {
-  const donation = donations.find(function (d) { return d.id === id; });
+  const donation = findDonationById(id);
   if (!donation) return json(res, 404, { error: 'Пожертвование не найдено' });
   await syncDonation(donation);
-  return json(res, 200, publicDonation(donation));
+  maybeNotifyGoal(donation);
+  const payload = publicDonation(donation);
+  payload.telegramUrl = await telegramUrlForDonation(donation);
+  return json(res, 200, payload);
 }
 
 async function handleWebhook(req, res) {
@@ -817,6 +1329,7 @@ async function handleWebhook(req, res) {
           }
         }
         if (applyProviderPayment(donation, payment)) persistDonations();
+        maybeNotifyGoal(donation);
       }
     }
   } catch (err) {
@@ -826,6 +1339,297 @@ async function handleWebhook(req, res) {
   res.end('OK');
 }
 
+/* ---------- Кабинет: API ---------- */
+
+async function handleCabinet(req, res) {
+  const token = getDonorTokenFromRequest(req);
+  if (!token) return json(res, 400, { error: 'Некорректный идентификатор кабинета' });
+  return json(res, 200, cabinetPayload(token));
+}
+
+async function handleCabinetAttach(req, res) {
+  const token = getDonorTokenFromRequest(req);
+  if (!token) return json(res, 400, { error: 'Некорректный идентификатор кабинета' });
+  let body;
+  try {
+    body = await readJsonBody(req, 8 * 1024);
+  } catch (err) {
+    return json(res, 400, { error: 'Некорректный формат запроса' });
+  }
+  const number = cleanText(String(body.number || ''), 40).toUpperCase();
+  const email = cleanText(String(body.email || ''), 120).toLowerCase();
+  if (!number || !isValidEmail(email)) {
+    return json(res, 400, { error: 'Укажите номер пожертвования и e-mail из чека' });
+  }
+  const donation = donations.find(function (d) {
+    return d && String(d.number || '').toUpperCase() === number && String(d.email || '').toLowerCase() === email;
+  });
+  if (!donation) {
+    return json(res, 404, { error: 'Пожертвование не найдено: проверьте номер и e-mail' });
+  }
+  donation.donorToken = token;
+  if (donation.subscriptionId) {
+    const sub = findSubscription(donation.subscriptionId);
+    if (sub) sub.donorToken = token;
+  }
+  persistDonations();
+  persistSubscriptions();
+  return json(res, 200, { ok: true, id: donation.id });
+}
+
+async function handleCabinetCancelSubscription(req, res) {
+  const token = getDonorTokenFromRequest(req);
+  if (!token) return json(res, 400, { error: 'Некорректный идентификатор кабинета' });
+  let body;
+  try {
+    body = await readJsonBody(req, 4 * 1024);
+  } catch (err) {
+    return json(res, 400, { error: 'Некорректный формат запроса' });
+  }
+  const id = cleanText(String(body.id || ''), 64);
+  const sub = findSubscription(id);
+  if (!sub || sub.donorToken !== token) {
+    return json(res, 404, { error: 'Подписка не найдена' });
+  }
+  if (sub.active) {
+    sub.active = false;
+    sub.nextChargeAt = null;
+    sub.cancelledAt = new Date().toISOString();
+    persistSubscriptions();
+  }
+  return json(res, 200, { ok: true });
+}
+
+/* ---------- Отчёты: публичные и админские ---------- */
+
+function handleReportsList(res) {
+  return json(res, 200, { reports: publicReports() });
+}
+
+function handleReportDocument(res, reportId, docId) {
+  const report = reports.find(function (r) { return r.id === reportId; });
+  if (!report) return json(res, 404, { error: 'Отчёт не найден' });
+  const doc = (report.documents || []).find(function (d) { return d.id === docId; });
+  if (!doc) return json(res, 404, { error: 'Документ не найден' });
+  const filePath = path.join(reportDir(report.id), path.basename(doc.file));
+  fs.readFile(filePath, function (err, data) {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not found');
+      return;
+    }
+    const asciiName = 'document.' + (DOC_TYPES[doc.type] || 'bin');
+    const encodedName = encodeURIComponent(doc.name || asciiName);
+    res.writeHead(200, {
+      'Content-Type': doc.type,
+      'Content-Length': data.length,
+      'Content-Disposition': 'inline; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encodedName,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, max-age=3600'
+    });
+    res.end(data);
+  });
+}
+
+function adminPassword() {
+  return String(process.env.ADMIN_PASSWORD || '').trim();
+}
+
+function isAdminRequest(req) {
+  const pass = adminPassword();
+  if (!pass) return false;
+  const token = String(req.headers['x-admin-token'] || '');
+  const a = Buffer.from(pass, 'utf8');
+  const b = Buffer.from(token, 'utf8');
+  if (a.length !== b.length) return false;
+  try {
+    return crypto.timingSafeEqual(a, b);
+  } catch (err) {
+    return false;
+  }
+}
+
+function requireAdmin(req, res) {
+  if (!adminPassword()) {
+    json(res, 503, { error: 'Панель команды не настроена: задайте пароль ADMIN_PASSWORD в настройках приложения и запустите сайт заново.', code: 'ADMIN_NOT_CONFIGURED' });
+    return false;
+  }
+  if (!isAdminRequest(req)) {
+    json(res, 401, { error: 'Неверный пароль панели' });
+    return false;
+  }
+  return true;
+}
+
+async function handleAdminLogin(req, res) {
+  if (!adminPassword()) {
+    return json(res, 503, { error: 'Панель команды не настроена: задайте пароль ADMIN_PASSWORD в настройках приложения и запустите сайт заново.', code: 'ADMIN_NOT_CONFIGURED' });
+  }
+  let body;
+  try {
+    body = await readJsonBody(req, 4 * 1024);
+  } catch (err) {
+    return json(res, 400, { error: 'Некорректный формат запроса' });
+  }
+  const password = String(body.password || '');
+  const a = Buffer.from(adminPassword(), 'utf8');
+  const b = Buffer.from(password, 'utf8');
+  const ok = a.length === b.length && crypto.timingSafeEqual(a, b);
+  if (!ok) return json(res, 401, { error: 'Неверный пароль панели' });
+  return json(res, 200, { ok: true });
+}
+
+function handleAdminOverview(req, res) {
+  if (!requireAdmin(req, res)) return;
+  const emailCount = notifications.filter(function (n) { return n && n.active && n.email; }).length;
+  const tgCount = notifications.filter(function (n) { return n && n.active && n.telegramChatId; }).length;
+  return json(res, 200, {
+    channels: {
+      email: Boolean(String(process.env.RESEND_API_KEY || '').trim()),
+      telegram: Boolean(getTelegramToken())
+    },
+    subscribers: { email: emailCount, telegram: tgCount },
+    reports: reports.length,
+    donations: donations.length
+  });
+}
+
+async function handleAdminCreateReport(req, res) {
+  if (!requireAdmin(req, res)) return;
+  let body;
+  try {
+    body = await readJsonBody(req, 32 * 1024 * 1024);
+  } catch (err) {
+    if (err.code === 'BODY_TOO_LARGE') return json(res, 413, { error: 'Файлы слишком большие: до 4 документов по 4 МБ' });
+    return json(res, 400, { error: 'Некорректный формат запроса' });
+  }
+
+  const title = cleanText(String(body.title || ''), 120);
+  if (!title) return json(res, 400, { error: 'Укажите заголовок отчёта' });
+  if (!campaignExists(String(body.campaignId || ''))) {
+    return json(res, 400, { error: 'Выберите направление сбора' });
+  }
+  const campaignId = String(body.campaignId);
+  const period = cleanText(String(body.period || ''), 60);
+  const income = Number(body.income);
+  if (!isFinite(income) || income < 0) return json(res, 400, { error: 'Проверьте сумму поступлений' });
+
+  const rawExpenses = Array.isArray(body.expenses) ? body.expenses : [];
+  if (rawExpenses.length > 30) return json(res, 400, { error: 'Слишком много строк расходов' });
+  const expenses = [];
+  for (const item of rawExpenses) {
+    if (!item || typeof item !== 'object') continue;
+    const label = cleanText(String(item.label || ''), 120);
+    const amount = Number(item.amount);
+    if (!label && !(amount > 0)) continue;
+    if (!label) return json(res, 400, { error: 'Укажите назначение каждого расхода' });
+    if (!isFinite(amount) || amount < 0) return json(res, 400, { error: 'Проверьте суммы расходов' });
+    expenses.push({ label: label, amount: Math.round(amount * 100) / 100 });
+  }
+
+  const note = cleanMultiline(String(body.note || ''), 2000);
+
+  const rawDocs = Array.isArray(body.documents) ? body.documents : [];
+  if (rawDocs.length > MAX_DOCS_PER_REPORT) {
+    return json(res, 400, { error: 'Можно приложить не больше ' + MAX_DOCS_PER_REPORT + ' документов' });
+  }
+
+  const reportId = newId('rep_');
+  const documents = [];
+  for (const doc of rawDocs) {
+    if (!doc || typeof doc !== 'object') continue;
+    const type = String(doc.type || '');
+    if (!DOC_TYPES[type]) {
+      return json(res, 400, { error: 'Поддерживаются документы PDF, JPG, PNG и WebP' });
+    }
+    const name = cleanText(String(doc.name || ''), 120) || ('Документ.' + DOC_TYPES[type]);
+    const base64 = String(doc.data || '').replace(/^data:[^;]+;base64,/, '');
+    if (!base64) return json(res, 400, { error: 'Пустой файл: ' + name });
+    let buffer;
+    try {
+      buffer = Buffer.from(base64, 'base64');
+    } catch (err) {
+      return json(res, 400, { error: 'Не удалось прочитать файл: ' + name });
+    }
+    if (!buffer.length) return json(res, 400, { error: 'Пустой файл: ' + name });
+    if (buffer.length > MAX_DOC_SIZE) return json(res, 400, { error: 'Файл больше 4 МБ: ' + name });
+    const docId = newId('doc_');
+    const file = docId + '.' + DOC_TYPES[type];
+    try {
+      const dir = reportDir(reportId);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, file), buffer);
+    } catch (err) {
+      console.error('Не удалось сохранить документ отчёта:', err.message);
+      return json(res, 500, { error: 'Не удалось сохранить документ' });
+    }
+    documents.push({ id: docId, name: name, type: type, size: buffer.length, file: file });
+  }
+
+  const report = {
+    id: reportId,
+    createdAt: new Date().toISOString(),
+    campaignId: campaignId,
+    title: title,
+    period: period,
+    income: Math.round(income * 100) / 100,
+    expenses: expenses,
+    note: note,
+    documents: documents
+  };
+  reports.push(report);
+  persistReports();
+
+  const pub = publicReport(report);
+  const base = requestBaseUrl(req);
+  const subject = 'Новый отчёт «Ерриг Шоу»: ' + report.title;
+  const text = 'Команда «Ерриг Шоу» опубликовала отчёт.\n' +
+    'Направление: ' + pub.campaignTitle + '\n' +
+    'Поступления: ' + formatRub(pub.income) + ' ₽\n' +
+    'Расходы: ' + formatRub(pub.expensesTotal) + ' ₽\n' +
+    'Остаток: ' + formatRub(pub.balance) + ' ₽\n\n' +
+    'Подробности и документы: ' + base + '/#transparency';
+  notifySubscribers('reports', subject, text).catch(function (err) {
+    console.error('Рассылка об отчёте:', err.message);
+  });
+
+  return json(res, 201, { report: pub });
+}
+
+async function handleAdminDeleteReport(req, res, reportId) {
+  if (!requireAdmin(req, res)) return;
+  const index = reports.findIndex(function (r) { return r.id === reportId; });
+  if (index === -1) return json(res, 404, { error: 'Отчёт не найден' });
+  const [removed] = reports.splice(index, 1);
+  persistReports();
+  removeReportFiles(removed.id);
+  return json(res, 200, { ok: true });
+}
+
+async function handleAdminAnnounce(req, res) {
+  if (!requireAdmin(req, res)) return;
+  let body;
+  try {
+    body = await readJsonBody(req, 4 * 1024);
+  } catch (err) {
+    return json(res, 400, { error: 'Некорректный формат запроса' });
+  }
+  const campaignId = String(body.campaignId || '');
+  const campaign = findCampaign(campaignId);
+  if (!campaign) return json(res, 400, { error: 'Выберите сбор из списка' });
+  const base = requestBaseUrl(req);
+  const subject = 'Стартовал новый сбор: ' + campaign.title;
+  const text = campaign.title + '\n' + (campaign.description || '') + '\n\n' +
+    'Цель сбора: ' + formatRub(campaign.goal) + ' ₽.\n' +
+    'Поддержать: ' + base + '/#campaigns';
+  notifySubscribers('campaigns', subject, text).catch(function (err) {
+    console.error('Рассылка о старте сбора:', err.message);
+  });
+  return json(res, 200, { ok: true });
+}
+
+/* ---------- Статика и маршрутизация ---------- */
+
 const STATIC_FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/index.html': ['index.html', 'text/html; charset=utf-8'],
@@ -833,7 +1637,11 @@ const STATIC_FILES = {
   '/data.js': ['data.js', 'application/javascript; charset=utf-8'],
   '/app.js': ['app.js', 'application/javascript; charset=utf-8'],
   '/payment.html': ['payment.html', 'text/html; charset=utf-8'],
-  '/payment.js': ['payment.js', 'application/javascript; charset=utf-8']
+  '/payment.js': ['payment.js', 'application/javascript; charset=utf-8'],
+  '/cabinet.html': ['cabinet.html', 'text/html; charset=utf-8'],
+  '/cabinet.js': ['cabinet.js', 'application/javascript; charset=utf-8'],
+  '/admin.html': ['admin.html', 'text/html; charset=utf-8'],
+  '/admin.js': ['admin.js', 'application/javascript; charset=utf-8']
 };
 
 function serveStatic(res, pathname) {
@@ -868,6 +1676,7 @@ const server = http.createServer(async function (req, res) {
 
     if (req.method === 'GET' && pathname === '/api/state') {
       processDueSubscriptions();
+      processTelegramUpdates();
       return json(res, 200, computeState());
     }
 
@@ -882,6 +1691,7 @@ const server = http.createServer(async function (req, res) {
 
     if (req.method === 'GET' && pathname.indexOf('/api/donations/') === 0) {
       processDueSubscriptions();
+      processTelegramUpdates();
       const id = decodeURIComponent(pathname.slice('/api/donations/'.length));
       if (!id || id.indexOf('/') !== -1) return json(res, 404, { error: 'Пожертвование не найдено' });
       return await handleGetDonation(res, id);
@@ -891,6 +1701,46 @@ const server = http.createServer(async function (req, res) {
       return await handleWebhook(req, res);
     }
 
+    if (req.method === 'GET' && pathname === '/api/wall') {
+      return json(res, 200, publicWall(url.searchParams.get('limit')));
+    }
+
+    if (req.method === 'GET' && pathname === '/api/reports') {
+      return handleReportsList(res);
+    }
+
+    const reportDocMatch = pathname.match(/^\/api\/reports\/([^/]+)\/documents\/([^/]+)$/);
+    if (req.method === 'GET' && reportDocMatch) {
+      return handleReportDocument(res, decodeURIComponent(reportDocMatch[1]), decodeURIComponent(reportDocMatch[2]));
+    }
+
+    if (pathname === '/api/cabinet' && req.method === 'GET') {
+      return await handleCabinet(req, res);
+    }
+    if (pathname === '/api/cabinet/attach' && req.method === 'POST') {
+      return await handleCabinetAttach(req, res);
+    }
+    if (pathname === '/api/cabinet/subscription/cancel' && req.method === 'POST') {
+      return await handleCabinetCancelSubscription(req, res);
+    }
+
+    if (pathname === '/api/admin/login' && req.method === 'POST') {
+      return await handleAdminLogin(req, res);
+    }
+    if (pathname === '/api/admin/overview' && req.method === 'GET') {
+      return handleAdminOverview(req, res);
+    }
+    if (pathname === '/api/admin/reports' && req.method === 'POST') {
+      return await handleAdminCreateReport(req, res);
+    }
+    const adminReportMatch = pathname.match(/^\/api\/admin\/reports\/([^/]+)$/);
+    if (adminReportMatch && req.method === 'DELETE') {
+      return await handleAdminDeleteReport(req, res, decodeURIComponent(adminReportMatch[1]));
+    }
+    if (pathname === '/api/admin/announce' && req.method === 'POST') {
+      return await handleAdminAnnounce(req, res);
+    }
+
     return json(res, 404, { error: 'Not found' });
   } catch (err) {
     console.error('Ошибка запроса:', err);
@@ -898,11 +1748,16 @@ const server = http.createServer(async function (req, res) {
   }
 });
 
-/* Раз в 15 минут проверяем подписки, даже если нет входящих запросов. */
-const subscriptionsTimer = setInterval(processDueSubscriptions, 15 * 60 * 1000);
+/* Раз в 15 минут проверяем подписки и обновления Telegram-бота, даже без запросов. */
+const subscriptionsTimer = setInterval(function () {
+  processDueSubscriptions();
+  processTelegramUpdates();
+}, 15 * 60 * 1000);
 if (subscriptionsTimer.unref) subscriptionsTimer.unref();
 
 server.listen(PORT, HOST, function () {
   console.log('Сервер «Ерриг Шоу» запущен на http://' + HOST + ':' + PORT);
   console.log('Приём платежей: ' + (providerConfigured() ? 'ЮKassa подключена' : 'ключи ЮKassa не заданы'));
+  console.log('Уведомления: e-mail — ' + (String(process.env.RESEND_API_KEY || '').trim() ? 'настроен' : 'не настроен') +
+    ', Telegram — ' + (getTelegramToken() ? 'настроен' : 'не настроен'));
 });

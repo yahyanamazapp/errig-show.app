@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Личный кабинет — Ерриг Шоу</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0b0b'/%3E%3Ctext x='32' y='41' font-family='Arial, sans-serif' font-size='24' font-weight='700' fill='%23ffffff' text-anchor='middle'%3E%D0%95%D0%A8%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('errig_show_theme_v1');
+        if (t !== 'dark' && t !== 'light') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand" aria-label="Ерриг Шоу — на главную">
+        <span class="brand-mark" aria-hidden="true">ЕШ</span>
+        <span class="brand-text">
+          <strong>ЕРРИГ ШОУ</strong>
+          <small>платформа поддержки</small>
+        </span>
+      </a>
+      <div class="header-actions">
+        <button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" aria-pressed="false">
+          <span class="theme-dot" aria-hidden="true"></span>
+          <span class="theme-toggle-label" id="themeToggleLabel">Белая тема</span>
+        </button>
+        <a class="btn btn-ghost btn-sm" href="index.html">На главную</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="panel-page">
+    <div class="container">
+      <div class="section-head">
+        <p class="eyebrow">Личный кабинет</p>
+        <h1>Ваша поддержка</h1>
+        <p class="section-lead">История пожертвований, ежемесячные подписки и повторная поддержка в один клик. Кабинет привязан к этому устройству.</p>
+      </div>
+
+      <div class="panel-stack">
+        <div class="panel-card" id="cabinetEmpty" hidden>
+          <h2>Пока здесь пусто</h2>
+          <p class="panel-lead">После первого пожертвования с этого устройства здесь появятся история платежей, статусы и управление ежемесячной подпиской.</p>
+          <a class="btn btn-solid" href="index.html#campaigns">Поддержать проект</a>
+        </div>
+
+        <div class="panel-card" id="cabinetSummary" hidden>
+          <div class="cabinet-stats" id="cabinetStats"></div>
+        </div>
+
+        <div class="panel-card" id="subscriptionsCard" hidden>
+          <h2>Ежемесячная поддержка</h2>
+          <div id="cabinetSubscriptions"></div>
+        </div>
+
+        <div class="panel-card" id="donationsCard" hidden>
+          <h2>История пожертвований</h2>
+          <div id="cabinetDonations"></div>
+          <p class="panel-lead" id="cabinetEmptyHint" hidden>На этом устройстве пожертвований пока нет. Поддержите проект или привяжите уже сделанное пожертвование по номеру и e-mail ниже.</p>
+        </div>
+
+        <div class="panel-card" id="attachCard">
+          <h2>Привязать пожертвование</h2>
+          <p class="panel-lead">Если вы жертвовали с другого устройства или раньше, укажите номер пожертвования и e-mail из чека — оно появится в этом кабинете.</p>
+          <div class="attach-grid">
+            <div class="field">
+              <label class="field-label" for="attachNumber">Номер пожертвования</label>
+              <input id="attachNumber" class="input" type="text" maxlength="40" placeholder="ЕШ-2026-XXXXXX" autocomplete="off">
+            </div>
+            <div class="field">
+              <label class="field-label" for="attachEmail">E-mail</label>
+              <input id="attachEmail" class="input" type="email" maxlength="120" placeholder="name@example.com" autocomplete="email">
+            </div>
+          </div>
+          <p class="form-error" role="alert" id="attachError" hidden></p>
+          <p class="field-hint" id="attachResult" hidden></p>
+          <button type="button" class="btn btn-ghost" id="attachBtn">Привязать</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <noscript>
+    <div class="noscript">Для работы личного кабинета включите JavaScript.</div>
+  </noscript>
+
+  <script src="cabinet.js"></script>
+</body>
+</html>

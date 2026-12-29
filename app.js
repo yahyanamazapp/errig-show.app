@@ -5,6 +5,7 @@
 
   var DATA = window.ERRIG_DATA || { campaigns: [], stats: [], expenses: [], presets: [], minAmount: 100, maxAmount: 10000000 };
   var LS_THEME = 'errig_show_theme_v1';
+  var LS_DONOR = 'errig_show_donor_token_v1';
   var liveState = null;
 
   function $(sel, root) {
@@ -43,6 +44,40 @@
   function clampPct(value) {
     if (!isFinite(value)) return 0;
     return Math.max(0, Math.min(100, Math.round(value)));
+  }
+
+  function formatDateTime(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    try {
+      return d.toLocaleString('ru-RU', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function getDonorToken() {
+    try {
+      return localStorage.getItem(LS_DONOR) || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function saveDonorToken(token) {
+    if (!token) return;
+    try {
+      localStorage.setItem(LS_DONOR, token);
+    } catch (e) {
+      /* ignore */
+    }
   }
 
   /* ---------- Тема ---------- */
@@ -230,13 +265,130 @@
     renderReports();
   }
 
+  /* ---------- Отчёты команды ---------- */
+
+  function formatFileSize(bytes) {
+    var n = Number(bytes) || 0;
+    if (n >= 1024 * 1024) return String(Math.round(n / 1024 / 102.4) / 10).replace('.', ',') + ' МБ';
+    if (n >= 1024) return Math.round(n / 1024) + ' КБ';
+    return n + ' Б';
+  }
+
+  function renderReportsList(list) {
+    var wrap = $('#reportsList');
+    var empty = $('#reportsEmpty');
+    if (!wrap) return;
+    if (!list || !list.length) {
+      wrap.innerHTML = '';
+      if (empty) empty.hidden = false;
+      return;
+    }
+    if (empty) empty.hidden = true;
+    wrap.innerHTML = list.map(function (r) {
+      var expenses = (r.expenses || []).map(function (e) {
+        return '<li><span>' + escapeHtml(e.label) + '</span><span>' + formatMoney(e.amount) + '</span></li>';
+      }).join('');
+      var docs = (r.documents || []).map(function (doc) {
+        return '<a class="report-doc" href="' + escapeHtml(doc.url) + '" target="_blank" rel="noopener">' +
+          escapeHtml(doc.name) + ' · ' + escapeHtml(formatFileSize(doc.size)) + '</a>';
+      }).join('');
+      return '<article class="report-card">' +
+        '<div class="report-top">' +
+          '<span class="tag">' + escapeHtml(r.campaignTitle || 'На усмотрение проекта') + '</span>' +
+          '<span class="report-date">' + escapeHtml(formatDateTime(r.createdAt)) + '</span>' +
+        '</div>' +
+        '<h4 class="report-title">' + escapeHtml(r.title) + '</h4>' +
+        (r.period ? '<p class="report-period">Период: ' + escapeHtml(r.period) + '</p>' : '') +
+        '<dl class="report-figures">' +
+          '<div><dt>Поступления</dt><dd>' + formatMoney(r.income) + '</dd></div>' +
+          '<div><dt>Расходы</dt><dd>' + formatMoney(r.expensesTotal) + '</dd></div>' +
+          '<div><dt>Остаток</dt><dd>' + formatMoney(r.balance) + '</dd></div>' +
+        '</dl>' +
+        (expenses ? '<ul class="report-expenses">' + expenses + '</ul>' : '') +
+        (r.note ? '<p class="report-note">' + escapeHtml(r.note) + '</p>' : '') +
+        (docs ? '<div class="report-docs">' + docs + '</div>' : '') +
+        '</article>';
+    }).join('');
+  }
+
+  function fetchReports() {
+    if (typeof fetch !== 'function') return Promise.resolve();
+    return fetch('/api/reports', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then(function (resp) {
+        return resp.ok ? resp.json() : null;
+      })
+      .then(function (data) {
+        if (data) renderReportsList(data.reports || []);
+      })
+      .catch(function () {
+        /* сервер недоступен */
+      });
+  }
+
+  /* ---------- Стена благодарности ---------- */
+
+  function renderWall(data) {
+    var feed = $('#wallFeed');
+    var supportersEl = $('#wallSupporters');
+    if (!feed || !supportersEl) return;
+    var recent = (data && data.recent) || [];
+    var supporters = (data && data.supporters) || [];
+
+    var feedEmpty = $('#wallFeedEmpty');
+    if (!recent.length) {
+      feed.innerHTML = '';
+      if (feedEmpty) feedEmpty.hidden = false;
+    } else {
+      if (feedEmpty) feedEmpty.hidden = true;
+      feed.innerHTML = recent.map(function (item) {
+        return '<li class="wall-item">' +
+          '<div class="wall-item-head"><strong class="wall-name">' + escapeHtml(item.name) + '</strong>' +
+          '<span class="wall-amount">' + formatMoney(item.amount) + (item.monthly ? ' / мес.' : '') + '</span></div>' +
+          '<div class="wall-item-meta">' + escapeHtml(item.campaignTitle) + ' · ' + escapeHtml(formatDateTime(item.createdAt)) + '</div>' +
+          (item.comment ? '<p class="wall-comment">«' + escapeHtml(item.comment) + '»</p>' : '') +
+          '</li>';
+      }).join('');
+    }
+
+    var supEmpty = $('#wallSupportersEmpty');
+    if (!supporters.length) {
+      supportersEl.innerHTML = '';
+      if (supEmpty) supEmpty.hidden = false;
+    } else {
+      if (supEmpty) supEmpty.hidden = true;
+      supportersEl.innerHTML = supporters.map(function (s, i) {
+        var rank = String(i + 1);
+        if (rank.length < 2) rank = '0' + rank;
+        return '<li class="wall-supporter">' +
+          '<span class="wall-rank">' + rank + '</span>' +
+          '<span class="wall-supporter-name">' + escapeHtml(s.name) + '</span>' +
+          '<span class="wall-supporter-total">' + formatMoney(s.total) + '</span>' +
+          '</li>';
+      }).join('');
+    }
+  }
+
+  function fetchWall() {
+    if (typeof fetch !== 'function') return Promise.resolve();
+    return fetch('/api/wall', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then(function (resp) {
+        return resp.ok ? resp.json() : null;
+      })
+      .then(function (data) {
+        if (data) renderWall(data);
+      })
+      .catch(function () {
+        /* сервер недоступен */
+      });
+  }
+
   /* ---------- Форма пожертвования ---------- */
 
   var overlay = $('#donateOverlay');
   var modal = overlay ? $('.modal', overlay) : null;
   var form = $('#donateForm');
   var currentStep = 1;
-  var modalState = { campaignId: 'general', monthly: false, amount: 1000, name: '', email: '', comment: '', anonymous: false };
+  var modalState = { campaignId: 'general', monthly: false, amount: 1000, name: '', email: '', comment: '', anonymous: false, notify: false };
   var lastOpener = null;
 
   function showError(sel, message) {
@@ -355,7 +507,8 @@
       name: '',
       email: '',
       comment: '',
-      anonymous: false
+      anonymous: false,
+      notify: false
     };
     var sel = $('#donateCampaign');
     if (sel) sel.value = modalState.campaignId;
@@ -369,6 +522,8 @@
     });
     var anon = $('#donateAnonymous');
     if (anon) anon.checked = false;
+    var notify = $('#donateNotify');
+    if (notify) notify.checked = false;
     $$('input[name="method"]', form).forEach(function (r) {
       r.checked = r.value === 'sbp';
     });
@@ -427,7 +582,9 @@
       name: modalState.anonymous ? '' : (modalState.name || ''),
       email: modalState.email || '',
       comment: modalState.comment || '',
-      anonymous: !!modalState.anonymous
+      anonymous: !!modalState.anonymous,
+      notify: !!modalState.notify,
+      donorToken: getDonorToken()
     };
 
     fetch('/api/donations', {
@@ -449,6 +606,7 @@
           return;
         }
         var data = result.data || {};
+        if (data.donorToken) saveDonorToken(data.donorToken);
         if (data.confirmationUrl) {
           window.location.assign(data.confirmationUrl);
           return;
@@ -498,10 +656,12 @@
       var nameEl = $('#donateName');
       var commentEl = $('#donateComment');
       var anonEl = $('#donateAnonymous');
+      var notifyEl = $('#donateNotify');
       modalState.name = nameEl ? nameEl.value.trim() : '';
       modalState.email = email;
       modalState.comment = commentEl ? commentEl.value.trim() : '';
       modalState.anonymous = !!(anonEl && anonEl.checked);
+      modalState.notify = !!(notifyEl && notifyEl.checked);
       hideError('#step2Error');
       setStep(3);
     } else if (currentStep === 3) {
@@ -693,6 +853,47 @@
     initCopy();
   }
 
+  function openFromQuery() {
+    var params = new URLSearchParams(window.location.search);
+    if (params.get('donate') !== '1') return;
+    var campaignId = params.get('campaign') || 'general';
+    openDonate(campaignId);
+
+    var amount = Math.round(Number(params.get('amount') || 0));
+    if (isFinite(amount) && amount >= DATA.minAmount) {
+      modalState.amount = Math.min(amount, DATA.maxAmount);
+      var input = $('#donateAmount');
+      if (input) input.value = String(modalState.amount);
+      syncChips();
+    }
+    if (params.get('monthly') === '1') {
+      modalState.monthly = true;
+      syncMonthly();
+    }
+    var method = params.get('method');
+    if (method === 'sbp' || method === 'card' || method === 'requisites') {
+      $$('input[name="method"]', form).forEach(function (r) {
+        r.checked = r.value === method;
+      });
+      syncMethods();
+    }
+    var name = params.get('name');
+    if (name) {
+      var nameInput = $('#donateName');
+      if (nameInput) nameInput.value = String(name).slice(0, 80);
+    }
+    var email = params.get('email');
+    if (email) {
+      var emailInput = $('#donateEmail');
+      if (emailInput) emailInput.value = String(email).slice(0, 120);
+    }
+    try {
+      window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
   function init() {
     initTheme();
     renderStats();
@@ -703,11 +904,22 @@
     updateAll();
     bindEvents();
     fetchState();
+    fetchReports();
+    fetchWall();
+    openFromQuery();
     window.addEventListener('pageshow', function (e) {
-      if (e.persisted) fetchState();
+      if (e.persisted) {
+        fetchState();
+        fetchReports();
+        fetchWall();
+      }
     });
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) fetchState();
+      if (!document.hidden) {
+        fetchState();
+        fetchReports();
+        fetchWall();
+      }
     });
   }
 

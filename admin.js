@@ -1,0 +1,602 @@
+/* ЕРРИГ ШОУ — панель команды: публикация отчётов и анонсы сборов. */
+
+(function () {
+  'use strict';
+
+  var LS_THEME = 'errig_show_theme_v1';
+  var SS_ADMIN = 'errig_admin_token_v1';
+  var DATA = window.ERRIG_DATA || { campaigns: [] };
+  var rubFmt = new Intl.NumberFormat('ru-RU');
+
+  var MAX_FILES = 4;
+  var MAX_FILE_SIZE = 4 * 1024 * 1024;
+  var ALLOWED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+
+  var adminToken = '';
+  var selectedFiles = [];
+  var reportSubmitting = false;
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function formatMoney(n) {
+    return rubFmt.format(Math.round(Number(n) || 0)) + ' ₽';
+  }
+
+  function formatFileSize(bytes) {
+    var n = Number(bytes) || 0;
+    if (n >= 1024 * 1024) return String(Math.round(n / 1024 / 102.4) / 10).replace('.', ',') + ' МБ';
+    if (n >= 1024) return Math.round(n / 1024) + ' КБ';
+    return n + ' Б';
+  }
+
+  function escapeHtml(str) {
+    return String(str === null || str === undefined ? '' : str).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function formatDateTime(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    try {
+      return d.toLocaleString('ru-RU', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function show(id, visible) {
+    var el = $(id);
+    if (el) el.hidden = !visible;
+  }
+
+  function setText(id, text) {
+    var el = $(id);
+    if (el) el.textContent = text;
+  }
+
+  /* ---------- Тема ---------- */
+
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    setText('themeToggleLabel', theme === 'dark' ? 'Чёрная тема' : 'Белая тема');
+    var btn = $('themeToggle');
+    if (btn) btn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
+  }
+
+  function initTheme() {
+    applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
+    var btn = $('themeToggle');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        applyTheme(next);
+        try {
+          localStorage.setItem(LS_THEME, next);
+        } catch (e) {
+          /* ignore */
+        }
+      });
+    }
+  }
+
+  /* ---------- Запросы к панели ---------- */
+
+  function adminRequest(method, url, body) {
+    var headers = { Accept: 'application/json', 'X-Admin-Token': adminToken };
+    var options = { method: method, headers: headers, cache: 'no-store' };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(body);
+    }
+    return fetch(url, options).then(function (resp) {
+      return resp.json().catch(function () { return {}; }).then(function (data) {
+        return { ok: resp.ok, status: resp.status, data: data };
+      });
+    });
+  }
+
+  function handleAuthFailure(result) {
+    if (result && result.status === 401) {
+      logout();
+      setText('adminLoginError', (result.data && result.data.error) || 'Неверный пароль панели');
+      show('adminLoginError', true);
+      return true;
+    }
+    return false;
+  }
+
+  function logout() {
+    adminToken = '';
+    try {
+      sessionStorage.removeItem(SS_ADMIN);
+    } catch (e) {
+      /* ignore */
+    }
+    show('adminPanel', false);
+    show('adminLogin', true);
+  }
+
+  /* ---------- Заполнение списков ---------- */
+
+  function fillCampaignSelects() {
+    var opts = ['<option value="general">На усмотрение проекта</option>'];
+    (DATA.campaigns || []).forEach(function (c) {
+      opts.push('<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.title) + '</option>');
+    });
+    var reportSel = $('reportCampaign');
+    if (reportSel) reportSel.innerHTML = opts.join('');
+    var announceSel = $('announceCampaign');
+    if (announceSel) {
+      announceSel.innerHTML = (DATA.campaigns || []).map(function (c) {
+        return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.title) + '</option>';
+      }).join('');
+    }
+  }
+
+  /* ---------- Состояние ---------- */
+
+  function loadOverview() {
+    return adminRequest('GET', '/api/admin/overview').then(function (result) {
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) {
+        setText('adminOverview', (result.data && result.data.error) || 'Не удалось загрузить состояние');
+        return;
+      }
+      var d = result.data;
+      var text = 'Каналы уведомлений: e-mail — ' + (d.channels.email ? 'настроен' : 'не настроен') +
+        ', Telegram — ' + (d.channels.telegram ? 'настроен' : 'не настроен') + '. ' +
+        'Подписчиков: по e-mail — ' + d.subscribers.email + ', в Telegram — ' + d.subscribers.telegram + '. ' +
+        'Отчётов: ' + d.reports + '. Пожертвований в базе: ' + d.donations + '.';
+      setText('adminOverview', text);
+    }).catch(function () {
+      setText('adminOverview', 'Сервер недоступен. Проверьте подключение.');
+    });
+  }
+
+  /* ---------- Опубликованные отчёты ---------- */
+
+  function loadReportsList() {
+    fetch('/api/reports', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then(function (resp) { return resp.ok ? resp.json() : null; })
+      .then(function (data) {
+        if (!data) return;
+        renderAdminReports(data.reports || []);
+      })
+      .catch(function () { /* ignore */ });
+  }
+
+  function renderAdminReports(list) {
+    var wrap = $('adminReports');
+    if (!wrap) return;
+    if (!list.length) {
+      wrap.innerHTML = '';
+      show('adminReportsEmpty', true);
+      return;
+    }
+    show('adminReportsEmpty', false);
+    wrap.innerHTML = list.map(function (r) {
+      return '<div class="admin-report-item">' +
+        '<div class="admin-report-head">' +
+          '<strong>' + escapeHtml(r.title) + '</strong>' +
+          '<span class="tag">' + escapeHtml(r.campaignTitle || 'На усмотрение проекта') + '</span>' +
+        '</div>' +
+        '<div class="admin-report-meta">' + escapeHtml(formatDateTime(r.createdAt)) +
+          (r.period ? ' · ' + escapeHtml(r.period) : '') +
+          ' · поступления ' + formatMoney(r.income) +
+          ' · расходы ' + formatMoney(r.expensesTotal) +
+          ' · остаток ' + formatMoney(r.balance) +
+          ' · документов: ' + (r.documents ? r.documents.length : 0) + '</div>' +
+        '<div class="admin-report-actions">' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-delete-report="' + escapeHtml(r.id) + '">Удалить</button>' +
+        '</div>' +
+        '</div>';
+    }).join('');
+  }
+
+  function deleteReport(id, btn) {
+    if (!window.confirm('Удалить отчёт и его документы?')) return;
+    btn.disabled = true;
+    adminRequest('DELETE', '/api/admin/reports/' + encodeURIComponent(id)).then(function (result) {
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) {
+        btn.disabled = false;
+        window.alert((result.data && result.data.error) || 'Не удалось удалить отчёт');
+        return;
+      }
+      loadReportsList();
+      loadOverview();
+    }).catch(function () {
+      btn.disabled = false;
+      window.alert('Не удалось связаться с сервером');
+    });
+  }
+
+  /* ---------- Форма отчёта ---------- */
+
+  function addExpenseRow(label, amount) {
+    var wrap = $('expenseRows');
+    if (!wrap) return;
+    var row = document.createElement('div');
+    row.className = 'expense-row-input';
+    row.innerHTML =
+      '<input class="input expense-label" type="text" maxlength="120" placeholder="Назначение расхода" aria-label="Назначение расхода">' +
+      '<input class="input expense-amount" type="number" inputmode="numeric" min="0" step="1" placeholder="Сумма, ₽" aria-label="Сумма расхода">' +
+      '<button type="button" class="btn btn-ghost btn-sm expense-remove" aria-label="Убрать расход">×</button>';
+    if (label) row.querySelector('.expense-label').value = label;
+    if (amount) row.querySelector('.expense-amount').value = String(amount);
+    wrap.appendChild(row);
+    updateReportTotals();
+  }
+
+  function collectExpenses() {
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#expenseRows .expense-row-input'));
+    return rows.map(function (row) {
+      var label = row.querySelector('.expense-label').value.trim();
+      var amountRaw = row.querySelector('.expense-amount').value;
+      var amount = Number(amountRaw);
+      return { label: label, amount: amountRaw === '' ? 0 : (isFinite(amount) ? amount : NaN) };
+    });
+  }
+
+  function updateReportTotals() {
+    var incomeEl = $('reportIncome');
+    var income = Number(incomeEl && incomeEl.value ? incomeEl.value : 0) || 0;
+    var expenses = collectExpenses().reduce(function (sum, e) {
+      return sum + (isFinite(e.amount) ? e.amount : 0);
+    }, 0);
+    setText('reportTotals', 'Итого расходов: ' + formatMoney(expenses) + ' · Остаток: ' + formatMoney(income - expenses));
+  }
+
+  function renderFileList() {
+    var wrap = $('reportFilesList');
+    if (!wrap) return;
+    wrap.innerHTML = selectedFiles.map(function (f, i) {
+      return '<div class="file-item"><span>' + escapeHtml(f.name) + ' · ' + escapeHtml(formatFileSize(f.size)) + '</span>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-remove-file="' + i + '" aria-label="Убрать файл">×</button></div>';
+    }).join('');
+  }
+
+  function handleFilesChange() {
+    var input = $('reportFiles');
+    if (!input || !input.files) return;
+    var files = Array.prototype.slice.call(input.files);
+    selectedFiles = [];
+    var error = '';
+    files.forEach(function (file) {
+      if (selectedFiles.length >= MAX_FILES) {
+        if (!error) error = 'Можно приложить не больше ' + MAX_FILES + ' документов';
+        return;
+      }
+      if (ALLOWED_TYPES.indexOf(file.type) === -1) {
+        if (!error) error = 'Поддерживаются только PDF, JPG, PNG и WebP: ' + file.name;
+        return;
+      }
+      if (file.size > MAX_FILE_SIZE) {
+        if (!error) error = 'Файл больше 4 МБ: ' + file.name;
+        return;
+      }
+      selectedFiles.push(file);
+    });
+    renderFileList();
+    if (error) {
+      setText('reportError', error);
+      show('reportError', true);
+    } else {
+      show('reportError', false);
+    }
+    input.value = '';
+  }
+
+  function readFileAsBase64(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var result = String(reader.result || '');
+        var comma = result.indexOf(',');
+        resolve({
+          name: file.name,
+          type: file.type,
+          data: comma >= 0 ? result.slice(comma + 1) : result
+        });
+      };
+      reader.onerror = function () {
+        reject(new Error('Не удалось прочитать файл ' + file.name));
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function resetReportForm() {
+    var title = $('reportTitle');
+    if (title) title.value = '';
+    var period = $('reportPeriod');
+    if (period) period.value = '';
+    var income = $('reportIncome');
+    if (income) income.value = '';
+    var note = $('reportNote');
+    if (note) note.value = '';
+    var rows = $('expenseRows');
+    if (rows) rows.innerHTML = '';
+    addExpenseRow();
+    selectedFiles = [];
+    renderFileList();
+    updateReportTotals();
+  }
+
+  function submitReport() {
+    if (reportSubmitting) return;
+    show('reportError', false);
+    show('reportResult', false);
+
+    var campaignId = $('reportCampaign').value;
+    var title = $('reportTitle').value.trim();
+    var period = $('reportPeriod').value.trim();
+    var incomeRaw = $('reportIncome').value;
+    var income = Number(incomeRaw);
+    var note = $('reportNote').value.trim();
+    var expenses = collectExpenses().filter(function (e) {
+      return e.label || e.amount > 0;
+    });
+
+    if (!title) {
+      setText('reportError', 'Укажите заголовок отчёта');
+      show('reportError', true);
+      return;
+    }
+    if (incomeRaw === '' || !isFinite(income) || income < 0) {
+      setText('reportError', 'Укажите сумму поступлений (можно 0)');
+      show('reportError', true);
+      return;
+    }
+    for (var i = 0; i < expenses.length; i++) {
+      if (!expenses[i].label) {
+        setText('reportError', 'Укажите назначение каждого расхода');
+        show('reportError', true);
+        return;
+      }
+      if (!isFinite(expenses[i].amount) || expenses[i].amount < 0) {
+        setText('reportError', 'Проверьте суммы расходов');
+        show('reportError', true);
+        return;
+      }
+    }
+
+    reportSubmitting = true;
+    var btn = $('reportSubmit');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Публикуем…';
+    }
+
+    Promise.all(selectedFiles.map(readFileAsBase64))
+      .then(function (documents) {
+        return adminRequest('POST', '/api/admin/reports', {
+          campaignId: campaignId,
+          title: title,
+          period: period,
+          income: income,
+          expenses: expenses,
+          note: note,
+          documents: documents
+        });
+      })
+      .then(function (result) {
+        reportSubmitting = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Опубликовать отчёт';
+        }
+        if (handleAuthFailure(result)) return;
+        if (!result.ok) {
+          setText('reportError', (result.data && result.data.error) || 'Не удалось опубликовать отчёт');
+          show('reportError', true);
+          return;
+        }
+        setText('reportResult', 'Отчёт опубликован. Он уже виден на сайте в разделе «Прозрачность».');
+        show('reportResult', true);
+        resetReportForm();
+        loadReportsList();
+        loadOverview();
+      })
+      .catch(function (err) {
+        reportSubmitting = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Опубликовать отчёт';
+        }
+        setText('reportError', (err && err.message) || 'Не удалось связаться с сервером');
+        show('reportError', true);
+      });
+  }
+
+  /* ---------- Анонс сбора ---------- */
+
+  function announceCampaign() {
+    show('announceError', false);
+    show('announceResult', false);
+    var campaignId = $('announceCampaign').value;
+    if (!campaignId) {
+      setText('announceError', 'Выберите сбор');
+      show('announceError', true);
+      return;
+    }
+    var btn = $('announceBtn');
+    if (btn) btn.disabled = true;
+    adminRequest('POST', '/api/admin/announce', { campaignId: campaignId }).then(function (result) {
+      if (btn) btn.disabled = false;
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) {
+        setText('announceError', (result.data && result.data.error) || 'Не удалось разослать уведомление');
+        show('announceError', true);
+        return;
+      }
+      setText('announceResult', 'Анонс отправлен подписчикам. Если каналы уведомлений не настроены, сообщение будет пропущено.');
+      show('announceResult', true);
+    }).catch(function () {
+      if (btn) btn.disabled = false;
+      setText('announceError', 'Не удалось связаться с сервером');
+      show('announceError', true);
+    });
+  }
+
+  /* ---------- Вход ---------- */
+
+  function enterPanel() {
+    show('adminLogin', false);
+    show('adminPanel', true);
+    loadOverview();
+    loadReportsList();
+  }
+
+  function login() {
+    show('adminLoginError', false);
+    var passEl = $('adminPassword');
+    var password = passEl ? passEl.value : '';
+    if (!password) {
+      setText('adminLoginError', 'Введите пароль панели');
+      show('adminLoginError', true);
+      return;
+    }
+    var btn = $('adminLoginBtn');
+    if (btn) btn.disabled = true;
+    fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ password: password })
+    })
+      .then(function (resp) {
+        return resp.json().catch(function () { return {}; }).then(function (data) {
+          return { ok: resp.ok, data: data };
+        });
+      })
+      .then(function (result) {
+        if (btn) btn.disabled = false;
+        if (!result.ok) {
+          setText('adminLoginError', (result.data && result.data.error) || 'Неверный пароль панели');
+          show('adminLoginError', true);
+          return;
+        }
+        adminToken = password;
+        try {
+          sessionStorage.setItem(SS_ADMIN, password);
+        } catch (e) {
+          /* ignore */
+        }
+        if (passEl) passEl.value = '';
+        enterPanel();
+      })
+      .catch(function () {
+        if (btn) btn.disabled = false;
+        setText('adminLoginError', 'Не удалось связаться с сервером');
+        show('adminLoginError', true);
+      });
+  }
+
+  function init() {
+    initTheme();
+    fillCampaignSelects();
+
+    try {
+      adminToken = sessionStorage.getItem(SS_ADMIN) || '';
+    } catch (e) {
+      adminToken = '';
+    }
+
+    var loginBtn = $('adminLoginBtn');
+    if (loginBtn) loginBtn.addEventListener('click', login);
+    var passEl = $('adminPassword');
+    if (passEl) {
+      passEl.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') login();
+      });
+    }
+
+    var addExpenseBtn = $('addExpense');
+    if (addExpenseBtn) addExpenseBtn.addEventListener('click', function () { addExpenseRow(); });
+
+    var expenseRows = $('expenseRows');
+    if (expenseRows) {
+      expenseRows.addEventListener('input', updateReportTotals);
+      expenseRows.addEventListener('click', function (e) {
+        var target = e.target;
+        if (!target || !target.closest) return;
+        var removeBtn = target.closest('.expense-remove');
+        if (!removeBtn) return;
+        var row = removeBtn.closest('.expense-row-input');
+        if (row) row.parentNode.removeChild(row);
+        updateReportTotals();
+      });
+    }
+
+    var income = $('reportIncome');
+    if (income) income.addEventListener('input', updateReportTotals);
+
+    var filesInput = $('reportFiles');
+    if (filesInput) filesInput.addEventListener('change', handleFilesChange);
+
+    var filesList = $('reportFilesList');
+    if (filesList) {
+      filesList.addEventListener('click', function (e) {
+        var target = e.target;
+        if (!target || !target.closest) return;
+        var btn = target.closest('[data-remove-file]');
+        if (!btn) return;
+        var idx = Number(btn.getAttribute('data-remove-file'));
+        if (isFinite(idx) && idx >= 0 && idx < selectedFiles.length) {
+          selectedFiles.splice(idx, 1);
+          renderFileList();
+        }
+      });
+    }
+
+    var reportSubmit = $('reportSubmit');
+    if (reportSubmit) reportSubmit.addEventListener('click', submitReport);
+
+    var reportForm = $('reportForm');
+    if (reportForm) {
+      reportForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        submitReport();
+      });
+    }
+
+    var adminReports = $('adminReports');
+    if (adminReports) {
+      adminReports.addEventListener('click', function (e) {
+        var target = e.target;
+        if (!target || !target.closest) return;
+        var delBtn = target.closest('[data-delete-report]');
+        if (!delBtn) return;
+        deleteReport(delBtn.getAttribute('data-delete-report'), delBtn);
+      });
+    }
+
+    var announceBtn = $('announceBtn');
+    if (announceBtn) announceBtn.addEventListener('click', announceCampaign);
+
+    addExpenseRow();
+    updateReportTotals();
+
+    if (adminToken) {
+      enterPanel();
+    } else {
+      show('adminLogin', true);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

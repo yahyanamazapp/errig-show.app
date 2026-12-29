@@ -108,7 +108,7 @@
     var data = current;
     if (!data) return;
 
-    ['statusBadge', 'statusLoading', 'statusSummary', 'receiptBlock', 'subscriptionBlock', 'requisitesBlock', 'statusActions', 'statusHint', 'statusError'].forEach(function (id) {
+    ['statusBadge', 'statusLoading', 'statusSummary', 'receiptBlock', 'subscriptionBlock', 'telegramBlock', 'requisitesBlock', 'statusActions', 'statusHint', 'statusError'].forEach(function (id) {
       show(id, false);
     });
     var badge = $('statusBadge');
@@ -189,6 +189,12 @@
       title.textContent = 'Статус пожертвования';
       lead.textContent = 'Неизвестное состояние платежа. Обновите страницу позже или обратитесь к команде проекта.';
       actions.hidden = false;
+    }
+
+    if (data.telegramUrl && data.status !== 'canceled') {
+      var tgLink = $('telegramLink');
+      if (tgLink) tgLink.href = data.telegramUrl;
+      show('telegramBlock', true);
     }
   }
 
