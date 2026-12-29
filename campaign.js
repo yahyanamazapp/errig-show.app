@@ -1,0 +1,299 @@
+/* ЕРРИГ ШОУ — страница отдельного сбора. */
+
+(function () {
+  'use strict';
+
+  var DATA = window.ERRIG_DATA || { campaigns: [] };
+  var LS_THEME = 'errig_show_theme_v1';
+  var rubFmt = new Intl.NumberFormat('ru-RU');
+  var liveState = null;
+  var current = null;
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function formatMoney(n) {
+    return rubFmt.format(Math.round(Number(n) || 0)) + ' ₽';
+  }
+
+  function formatNumber(n) {
+    return rubFmt.format(Math.round(Number(n) || 0));
+  }
+
+  function escapeHtml(str) {
+    return String(str === null || str === undefined ? '' : str).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function plural(n, forms) {
+    var abs = Math.abs(n) % 100;
+    var d = abs % 10;
+    if (abs > 10 && abs < 20) return forms[2];
+    if (d > 1 && d < 5) return forms[1];
+    if (d === 1) return forms[0];
+    return forms[2];
+  }
+
+  function clampPct(value) {
+    if (!isFinite(value)) return 0;
+    return Math.max(0, Math.min(100, Math.round(value)));
+  }
+
+  function formatDateTime(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    try {
+      return d.toLocaleString('ru-RU', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function formatFileSize(bytes) {
+    var n = Number(bytes) || 0;
+    if (n >= 1024 * 1024) return String(Math.round(n / 1024 / 102.4) / 10).replace('.', ',') + ' МБ';
+    if (n >= 1024) return Math.round(n / 1024) + ' КБ';
+    return n + ' Б';
+  }
+
+  function show(id, visible) {
+    var el = $(id);
+    if (el) el.hidden = !visible;
+  }
+
+  function setText(id, text) {
+    var el = $(id);
+    if (el) el.textContent = text;
+  }
+
+  /* ---------- Тема ---------- */
+
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    setText('themeToggleLabel', theme === 'dark' ? 'Чёрная тема' : 'Белая тема');
+    var btn = $('themeToggle');
+    if (btn) btn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
+  }
+
+  function initTheme() {
+    applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
+    var btn = $('themeToggle');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        applyTheme(next);
+        try {
+          localStorage.setItem(LS_THEME, next);
+        } catch (e) {
+          /* ignore */
+        }
+      });
+    }
+  }
+
+  /* ---------- Данные сбора ---------- */
+
+  function findCampaign(id) {
+    for (var i = 0; i < (DATA.campaigns || []).length; i++) {
+      if (DATA.campaigns[i].id === id) return DATA.campaigns[i];
+    }
+    return null;
+  }
+
+  function campaignStats(c) {
+    var live = liveState && liveState.campaigns ? liveState.campaigns[c.id] : null;
+    var raised = live && typeof live.raised === 'number' ? live.raised : c.raised;
+    var donors = live && typeof live.donors === 'number' ? live.donors : c.donors;
+    var pct = c.goal > 0 ? clampPct((raised / c.goal) * 100) : 0;
+    return { raised: raised, donors: donors, pct: pct };
+  }
+
+  function renderMain(c) {
+    var s = campaignStats(c);
+    document.title = c.title + ' — Ерриг Шоу';
+
+    setText('campaignCategory', c.category || 'Сбор');
+    setText('campaignTitle', c.title || 'Сбор');
+    setText('campaignDescription', c.description || '');
+    setText('campCollected', formatMoney(s.raised));
+    setText('campGoal', formatMoney(c.goal));
+    setText('campPercent', s.pct + '%');
+    setText('campDonors', formatNumber(s.donors) + ' ' + plural(s.donors, ['сторонник', 'сторонника', 'сторонников']));
+
+    var fill = $('campProgressFill');
+    if (fill) fill.style.width = s.pct + '%';
+    var bar = $('campProgressBar');
+    if (bar) {
+      bar.setAttribute('aria-valuenow', String(s.pct));
+      bar.setAttribute('aria-label', 'Сбор «' + (c.title || '') + '»');
+    }
+    var donateBtn = $('campDonateBtn');
+    if (donateBtn) {
+      donateBtn.setAttribute('href', 'index.html?donate=1&campaign=' + encodeURIComponent(c.id) + '#campaigns');
+    }
+  }
+
+  function renderOtherCampaigns(c) {
+    var wrap = $('otherCampaignsList');
+    if (!wrap) return;
+    var others = (DATA.campaigns || []).filter(function (x) { return x.id !== c.id; });
+    if (!others.length) {
+      show('otherCampaigns', false);
+      return;
+    }
+    wrap.innerHTML = others.map(function (o) {
+      var s = campaignStats(o);
+      return '<a class="other-campaign" href="campaign.html?id=' + encodeURIComponent(o.id) + '">' +
+        '<span class="tag">' + escapeHtml(o.category) + '</span>' +
+        '<strong class="other-campaign-title">' + escapeHtml(o.title) + '</strong>' +
+        '<span class="other-campaign-meta">' + formatMoney(s.raised) + ' из ' + formatMoney(o.goal) + ' · ' + s.pct + '%</span>' +
+        '<div class="campaign-progress" aria-hidden="true"><div class="campaign-progress-fill" style="width:' + s.pct + '%"></div></div>' +
+        '</a>';
+    }).join('');
+  }
+
+  function renderCampReports(reports) {
+    var wrap = $('campReportsList');
+    var empty = $('campReportsEmpty');
+    if (!wrap) return;
+    var list = (reports || []).filter(function (r) {
+      return r && current && r.campaignId === current.id;
+    });
+    if (!list.length) {
+      wrap.innerHTML = '';
+      if (empty) empty.hidden = false;
+      return;
+    }
+    if (empty) empty.hidden = true;
+    wrap.innerHTML = list.map(function (r) {
+      var expenses = (r.expenses || []).map(function (e) {
+        return '<li><span>' + escapeHtml(e.label) + '</span><span>' + formatMoney(e.amount) + '</span></li>';
+      }).join('');
+      var docs = (r.documents || []).map(function (doc) {
+        return '<a class="report-doc" href="' + escapeHtml(doc.url) + '" target="_blank" rel="noopener">' +
+          escapeHtml(doc.name) + ' · ' + escapeHtml(formatFileSize(doc.size)) + '</a>';
+      }).join('');
+      return '<article class="report-card">' +
+        '<div class="report-top">' +
+          '<span class="tag">' + escapeHtml(r.campaignTitle || 'Сбор') + '</span>' +
+          '<span class="report-date">' + escapeHtml(formatDateTime(r.createdAt)) + '</span>' +
+        '</div>' +
+        '<h4 class="report-title">' + escapeHtml(r.title) + '</h4>' +
+        (r.period ? '<p class="report-period">Период: ' + escapeHtml(r.period) + '</p>' : '') +
+        '<dl class="report-figures">' +
+          '<div><dt>Поступления</dt><dd>' + formatMoney(r.income) + '</dd></div>' +
+          '<div><dt>Расходы</dt><dd>' + formatMoney(r.expensesTotal) + '</dd></div>' +
+          '<div><dt>Остаток</dt><dd>' + formatMoney(r.balance) + '</dd></div>' +
+        '</dl>' +
+        (expenses ? '<ul class="report-expenses">' + expenses + '</ul>' : '') +
+        (r.note ? '<p class="report-note">' + escapeHtml(r.note) + '</p>' : '') +
+        (docs ? '<div class="report-docs">' + docs + '</div>' : '') +
+        '</article>';
+    }).join('');
+  }
+
+  function renderCampFeed(recent) {
+    var feed = $('campFeed');
+    var empty = $('campFeedEmpty');
+    if (!feed) return;
+    if (!recent || !recent.length) {
+      feed.innerHTML = '';
+      if (empty) empty.hidden = false;
+      return;
+    }
+    if (empty) empty.hidden = true;
+    feed.innerHTML = recent.map(function (item) {
+      return '<li class="wall-item">' +
+        '<div class="wall-item-head"><strong class="wall-name">' + escapeHtml(item.name) + '</strong>' +
+        '<span class="wall-amount">' + formatMoney(item.amount) + (item.monthly ? ' / мес.' : '') + '</span></div>' +
+        '<div class="wall-item-meta">' + escapeHtml(formatDateTime(item.createdAt)) + '</div>' +
+        (item.comment ? '<p class="wall-comment">«' + escapeHtml(item.comment) + '»</p>' : '') +
+        '</li>';
+    }).join('');
+  }
+
+  function refreshLive() {
+    if (typeof fetch !== 'function' || !current) return;
+    fetch('/api/state', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then(function (resp) { return resp.ok ? resp.json() : null; })
+      .then(function (data) {
+        if (data && data.campaigns) {
+          liveState = data;
+          renderMain(current);
+          renderOtherCampaigns(current);
+        }
+      })
+      .catch(function () { /* базовые значения из data.js остаются */ });
+  }
+
+  function loadInitial() {
+    var params = new URLSearchParams(window.location.search);
+    var id = (params.get('id') || '').trim();
+    current = findCampaign(id);
+
+    if (!current) {
+      show('campContent', false);
+      show('campSections', false);
+      show('campNotFound', true);
+      return;
+    }
+
+    renderMain(current);
+    renderOtherCampaigns(current);
+
+    if (typeof fetch !== 'function') {
+      renderCampReports([]);
+      renderCampFeed([]);
+      return;
+    }
+
+    refreshLive();
+
+    fetch('/api/reports', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then(function (resp) { return resp.ok ? resp.json() : null; })
+      .then(function (data) {
+        renderCampReports(data && data.reports ? data.reports : []);
+      })
+      .catch(function () {
+        renderCampReports([]);
+      });
+
+    fetch('/api/wall?campaign=' + encodeURIComponent(current.id) + '&limit=20', {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store'
+    })
+      .then(function (resp) { return resp.ok ? resp.json() : null; })
+      .then(function (data) {
+        renderCampFeed(data && data.recent ? data.recent : []);
+      })
+      .catch(function () {
+        renderCampFeed([]);
+      });
+  }
+
+  function init() {
+    initTheme();
+    loadInitial();
+    window.addEventListener('pageshow', function (e) {
+      if (e.persisted) refreshLive();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) refreshLive();
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

@@ -25,7 +25,7 @@ jobs:
       - name: Assemble static site
         run: |
           mkdir -p _site/assets
-          cp index.html styles.css app.js data.js payment.html payment.js cabinet.html cabinet.js admin.html admin.js _site/
+          cp index.html styles.css app.js data.js payment.html payment.js cabinet.html cabinet.js admin.html admin.js campaign.html campaign.js _site/
           cp favicon.png apple-touch-icon.png _site/
           cp assets/logo.png assets/logo-mark.png _site/assets/
           touch _site/.nojekyll

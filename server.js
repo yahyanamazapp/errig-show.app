@@ -1040,13 +1040,18 @@ function removeReportFiles(reportId) {
 
 /* ---------- Стена благодарности ---------- */
 
-function publicWall(limit) {
+function publicWall(limit, campaignId) {
   const maxRecent = Math.max(5, Math.min(50, Number(limit) || 20));
   const supportersMap = new Map();
   const recent = [];
+  const camp = campaignId ? String(campaignId) : '';
 
   const succeeded = donations
-    .filter(function (d) { return d && d.status === 'succeeded'; })
+    .filter(function (d) {
+      if (!d || d.status !== 'succeeded') return false;
+      if (camp && camp !== 'all' && (d.campaignId || 'general') !== camp) return false;
+      return true;
+    })
     .slice()
     .sort(function (a, b) {
       return String(b.paidAt || b.createdAt).localeCompare(String(a.paidAt || a.createdAt));
@@ -1813,6 +1818,8 @@ const STATIC_FILES = {
   '/cabinet.js': ['cabinet.js', 'application/javascript; charset=utf-8'],
   '/admin.html': ['admin.html', 'text/html; charset=utf-8'],
   '/admin.js': ['admin.js', 'application/javascript; charset=utf-8'],
+  '/campaign.html': ['campaign.html', 'text/html; charset=utf-8'],
+  '/campaign.js': ['campaign.js', 'application/javascript; charset=utf-8'],
   '/favicon.png': ['favicon.png', 'image/png'],
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
   '/assets/logo.png': ['assets/logo.png', 'image/png'],
@@ -1881,7 +1888,7 @@ const server = http.createServer(async function (req, res) {
     }
 
     if (req.method === 'GET' && pathname === '/api/wall') {
-      return json(res, 200, publicWall(url.searchParams.get('limit')));
+      return json(res, 200, publicWall(url.searchParams.get('limit'), url.searchParams.get('campaign')));
     }
 
     if (req.method === 'GET' && pathname === '/api/reports') {

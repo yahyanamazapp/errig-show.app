@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Сбор — Ерриг Шоу</title>
+  <meta name="description" content="Страница сбора проекта «Ерриг Шоу»: прогресс, описание, отчёты и последние пожертвования.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0b0b'/%3E%3Ctext x='32' y='41' font-family='Arial, sans-serif' font-size='24' font-weight='700' fill='%23ffffff' text-anchor='middle'%3E%D0%95%D0%A8%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('errig_show_theme_v1');
+        if (t !== 'dark' && t !== 'light') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Перейти к содержанию</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand" aria-label="Ерриг Шоу — на главную">
+        <span class="brand-mark" aria-hidden="true"><img src="assets/logo-mark.png" alt="" width="180" height="180"></span>
+        <span class="brand-text">
+          <strong>ЕРРИГ ШОУ</strong>
+          <small>платформа поддержки</small>
+        </span>
+      </a>
+
+      <nav class="nav" aria-label="Основная навигация">
+        <a href="index.html#works">Работы</a>
+        <a href="index.html#campaigns">Сборы</a>
+        <a href="index.html#about">О проекте</a>
+        <a href="index.html#help">Как помочь</a>
+        <a href="index.html#transparency">Прозрачность</a>
+        <a href="cabinet.html">Кабинет</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" aria-pressed="false">
+          <span class="theme-dot" aria-hidden="true"></span>
+          <span class="theme-toggle-label" id="themeToggleLabel">Белая тема</span>
+        </button>
+        <a class="btn btn-solid btn-sm" href="index.html?donate=1#campaigns">Поддержать</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="section campaign-hero" id="campaignTop">
+      <div class="container" id="campContent">
+        <a class="back-link" href="index.html#campaigns">← Все сборы</a>
+
+        <div class="campaign-page-head">
+          <span class="tag" id="campaignCategory">Сбор</span>
+          <h1 id="campaignTitle">Загружаем сбор…</h1>
+        </div>
+
+        <div class="campaign-page-grid">
+          <div class="campaign-panel">
+            <p class="eyebrow">Прогресс сбора</p>
+            <dl class="campaign-figures">
+              <div>
+                <dt>Собрано</dt>
+                <dd id="campCollected">0 ₽</dd>
+              </div>
+              <div>
+                <dt>Цель</dt>
+                <dd id="campGoal">0 ₽</dd>
+              </div>
+              <div>
+                <dt>Выполнено</dt>
+                <dd id="campPercent">0%</dd>
+              </div>
+              <div>
+                <dt>Сторонников</dt>
+                <dd id="campDonors">0</dd>
+              </div>
+            </dl>
+            <div class="campaign-progress campaign-progress-lg" id="campProgressBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="campaign-progress-fill" id="campProgressFill"></div>
+            </div>
+            <a class="btn btn-solid btn-lg campaign-donate-btn" id="campDonateBtn" href="index.html?donate=1#campaigns">Поддержать</a>
+          </div>
+
+          <div class="campaign-panel">
+            <p class="eyebrow">О сборе</p>
+            <p class="campaign-description" id="campaignDescription"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="campaign-panel campaign-notfound" id="campNotFound" hidden>
+          <h2>Сбор не найден</h2>
+          <p class="panel-lead">Возможно, ссылка устарела. Посмотрите все действующие сборы проекта.</p>
+          <a class="btn btn-solid" href="index.html#campaigns">Все сборы</a>
+        </div>
+      </div>
+    </section>
+
+    <div id="campSections">
+      <section class="section" id="campaignReports">
+        <div class="container">
+          <div class="section-head">
+            <p class="eyebrow">Отчётность</p>
+            <h2>Отчёты по сбору</h2>
+          </div>
+          <div class="report-cards" id="campReportsList"></div>
+          <p class="reports-empty" id="campReportsEmpty" hidden>Отчётов по этому сбору пока нет.</p>
+        </div>
+      </section>
+
+      <section class="section" id="campaignFeed">
+        <div class="container">
+          <div class="section-head">
+            <p class="eyebrow">Стена благодарности</p>
+            <h2>Последние пожертвования</h2>
+          </div>
+          <div class="wall-panel campaign-feed-panel">
+            <ul class="wall-feed" id="campFeed"></ul>
+            <p class="wall-empty" id="campFeedEmpty" hidden>Пока нет пожертвований в этом сборе — станьте первым.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="otherCampaigns">
+        <div class="container">
+          <div class="section-head">
+            <p class="eyebrow">Другие сборы</p>
+            <h2>Поддержать другие направления</h2>
+          </div>
+          <div class="other-campaigns" id="otherCampaignsList"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer" id="contacts">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a href="index.html" class="footer-logo" aria-label="Ерриг Шоу — на главную">
+            <img src="assets/logo.png" alt="Ерриг Шоу" width="2049" height="1230">
+          </a>
+          <p class="footer-about">Развлекательный медиаспортивный проект из Ингушетии: реалити-шоу, автоквесты, детская рубрика, школьные турниры и медиафутбол.</p>
+        </div>
+        <div>
+          <p class="footer-title">Разделы</p>
+          <ul class="footer-links">
+            <li><a href="index.html#works">Проделанные работы</a></li>
+            <li><a href="index.html#campaigns">Сборы</a></li>
+            <li><a href="index.html#about">О проекте</a></li>
+            <li><a href="index.html#help">Как помочь</a></li>
+            <li><a href="index.html#transparency">Прозрачность</a></li>
+            <li><a href="index.html#faq">Вопросы</a></li>
+            <li><a href="cabinet.html">Личный кабинет</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="footer-title">Каналы</p>
+          <ul class="footer-links">
+            <li><a href="https://www.youtube.com/@ERRIG_SHOW" target="_blank" rel="noopener">YouTube @ERRIG_SHOW</a></li>
+            <li><a href="https://vk.com/errig_show" target="_blank" rel="noopener">ВКонтакте</a></li>
+            <li><a href="https://t.me/+XVV_SczlVEQwNTRi" target="_blank" rel="noopener">Telegram</a></li>
+            <li><a href="https://t.me/ErrigShowBot" target="_blank" rel="noopener">Telegram-бот @ErrigShowBot</a></li>
+            <li><a href="https://www.instagram.com/errig_show" target="_blank" rel="noopener">Instagram</a></li>
+            <li><a href="https://xn----etbfm6aia2a7b.xn--p1ai/" target="_blank" rel="noopener">ерриг-шоу.рф</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="footer-title">Реквизиты</p>
+          <ul class="footer-links footer-plain">
+            <li>АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ)</li>
+            <li>ИНН 0600021267</li>
+            <li>ОГРН 1250600002839</li>
+            <li>г. Карабулак, ул. Чапаева, двлд. 12</li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ). Все права защищены.</span>
+        <span>Платформа поддержки · <a href="admin.html">Панель команды</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <noscript>
+    <div class="noscript">Для отображения страницы сбора включите JavaScript.</div>
+  </noscript>
+
+  <script src="data.js"></script>
+  <script src="campaign.js"></script>
+</body>
+</html>

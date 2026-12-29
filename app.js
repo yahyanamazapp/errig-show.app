@@ -220,7 +220,7 @@
           '<span class="tag">' + escapeHtml(c.category) + '</span>' +
           '<span class="tag tag-strong">' + escapeHtml(status) + '</span>' +
         '</div>' +
-        '<h3 class="campaign-title">' + escapeHtml(c.title) + '</h3>' +
+        '<h3 class="campaign-title"><a class="campaign-title-link" href="campaign.html?id=' + encodeURIComponent(c.id) + '">' + escapeHtml(c.title) + '</a></h3>' +
         '<p class="campaign-desc">' + escapeHtml(c.description) + '</p>' +
         '<div class="campaign-progress" role="progressbar" aria-label="Сбор «' + escapeHtml(c.title) + '»" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + s.pct + '">' +
           '<div class="campaign-progress-fill" style="width:' + s.pct + '%"></div>' +
@@ -231,7 +231,10 @@
         '</div>' +
         '<div class="campaign-foot">' +
           '<span class="campaign-donors">' + formatNumber(s.donors) + ' ' + plural(s.donors, ['сторонник', 'сторонника', 'сторонников']) + '</span>' +
-          '<button type="button" class="btn btn-solid" data-donate="' + escapeHtml(c.id) + '">Поддержать</button>' +
+          '<div class="campaign-actions">' +
+            '<a class="btn btn-ghost btn-sm" href="campaign.html?id=' + encodeURIComponent(c.id) + '">Подробнее</a>' +
+            '<button type="button" class="btn btn-solid btn-sm" data-donate="' + escapeHtml(c.id) + '">Поддержать</button>' +
+          '</div>' +
         '</div>' +
       '</article>';
     }).join('');
