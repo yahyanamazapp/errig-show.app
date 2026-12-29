@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Сбор — Ерриг Шоу</title>
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('errig_show_theme_v1');
+        if (t !== 'dark' && t !== 'light') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body class="widget-body">
+  <main class="widget-wrap">
+    <article class="widget-card" id="widgetCard">
+      <div class="widget-top">
+        <span class="tag" id="widgetCategory" hidden>Сбор</span>
+        <span class="tag tag-strong" id="widgetStatus" hidden>Сбор завершён</span>
+      </div>
+      <h1 class="widget-title" id="widgetTitle">Загружаем сбор…</h1>
+      <div class="campaign-progress" id="widgetBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="campaign-progress-fill" id="widgetFill"></div>
+      </div>
+      <dl class="widget-rows">
+        <div class="widget-row">
+          <dt>Собрано</dt>
+          <dd id="widgetRaised">0 ₽</dd>
+        </div>
+        <div class="widget-row">
+          <dt id="widgetGoalLabel">Цель</dt>
+          <dd id="widgetGoal">0 ₽</dd>
+        </div>
+      </dl>
+      <a class="btn btn-solid widget-donate" id="widgetDonate" href="#" hidden>Поддержать</a>
+    </article>
+    <p class="widget-empty" id="widgetNotFound" hidden>Сбор не найден.</p>
+  </main>
+
+  <script src="widget.js"></script>
+</body>
+</html>

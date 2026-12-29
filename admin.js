@@ -622,6 +622,7 @@
           (c.completed ? ' · завершён' : '') + (c.hidden ? ' · скрыт' : '') + '</div>' +
         '<div class="admin-report-actions">' +
           '<button type="button" class="btn btn-ghost btn-sm" data-edit-campaign="' + escapeHtml(c.id) + '">Редактировать</button> ' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-widget-campaign="' + escapeHtml(c.id) + '">Код виджета</button> ' +
           '<button type="button" class="btn btn-ghost btn-sm" data-toggle-campaign="' + escapeHtml(c.id) + '" data-hidden="' + (c.hidden ? '1' : '0') + '">' +
             (c.hidden ? 'Показать' : 'Скрыть') + '</button>' +
         '</div>' +
@@ -765,6 +766,55 @@
       btn.disabled = false;
       setText('campError', 'Не удалось связаться с сервером');
       show('campError', true);
+    });
+  }
+
+  /* ---------- Код виджета сбора ---------- */
+
+  function copyPlainText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) resolve();
+        else reject(new Error('copy failed'));
+      } catch (e) {
+        reject(e);
+      }
+    });
+  }
+
+  function widgetFeedback(btn, text) {
+    if (!btn) return;
+    if (!btn.getAttribute('data-label')) {
+      btn.setAttribute('data-label', btn.textContent);
+    }
+    btn.textContent = text;
+    window.clearTimeout(btn._widgetTimer);
+    btn._widgetTimer = window.setTimeout(function () {
+      btn.textContent = btn.getAttribute('data-label');
+    }, 2200);
+  }
+
+  function copyWidgetCode(id, btn) {
+    if (!btn) return;
+    var base = window.location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
+    var src = base + 'widget.html?id=' + encodeURIComponent(id);
+    var code = '<iframe src="' + escapeHtml(src) + '" width="100%" height="240" style="border:0;max-width:420px" loading="lazy" title="Сбор «Ерриг Шоу»"></iframe>';
+    copyPlainText(code).then(function () {
+      widgetFeedback(btn, 'Код скопирован');
+    }).catch(function () {
+      widgetFeedback(btn, 'Не удалось скопировать');
     });
   }
 
@@ -1518,6 +1568,11 @@
         var editBtn = target.closest('[data-edit-campaign]');
         if (editBtn) {
           startEditCampaign(editBtn.getAttribute('data-edit-campaign'));
+          return;
+        }
+        var widgetBtn = target.closest('[data-widget-campaign]');
+        if (widgetBtn) {
+          copyWidgetCode(widgetBtn.getAttribute('data-widget-campaign'), widgetBtn);
           return;
         }
         var toggleBtn = target.closest('[data-toggle-campaign]');

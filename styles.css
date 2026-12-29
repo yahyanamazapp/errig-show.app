@@ -4308,3 +4308,87 @@ body.modal-open .to-top {
     background: #000000 !important;
   }
 }
+
+/* Виджет прогресса сбора */
+
+.widget-body {
+  margin: 0;
+  padding: 12px;
+  background: transparent;
+}
+
+.widget-wrap {
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.widget-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  padding: 18px;
+}
+
+.widget-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.widget-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.widget-rows {
+  margin: 12px 0 14px;
+}
+
+.widget-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.widget-row:first-child {
+  border-top: 0;
+}
+
+.widget-row dt {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.widget-row dd {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.widget-donate {
+  width: 100%;
+}
+
+.widget-empty {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  padding: 18px;
+  color: var(--muted);
+  font-size: 0.95rem;
+}

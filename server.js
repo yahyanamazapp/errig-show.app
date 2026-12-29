@@ -3079,6 +3079,8 @@ const STATIC_FILES = {
   '/blagodar.js': ['blagodar.js', 'application/javascript; charset=utf-8'],
   '/itogi.html': ['itogi.html', 'text/html; charset=utf-8'],
   '/itogi.js': ['itogi.js', 'application/javascript; charset=utf-8'],
+  '/widget.html': ['widget.html', 'text/html; charset=utf-8'],
+  '/widget.js': ['widget.js', 'application/javascript; charset=utf-8'],
   '/favicon.png': ['favicon.png', 'image/png'],
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
   '/assets/logo.png': ['assets/logo.png', 'image/png'],
