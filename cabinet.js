@@ -166,17 +166,32 @@
     if (subs.length && subsEl) {
       subsEl.innerHTML = subs.map(function (s) {
         var active = Boolean(s.active);
-        var meta = active
-          ? 'Следующее списание — ' + formatDateTime(s.nextChargeAt)
-          : 'Подписка отменена';
+        var paused = active && Boolean(s.paused);
+        var meta;
+        if (!active) {
+          meta = 'Подписка отменена';
+        } else if (paused) {
+          meta = 'Приостановлена';
+        } else {
+          meta = 'Следующее списание — ' + formatDateTime(s.nextChargeAt);
+        }
+        var actions;
+        if (!active) {
+          actions = '<span class="tag">Отменена</span>';
+        } else {
+          actions = '<div class="subscription-actions">' +
+            (paused
+              ? '<button type="button" class="btn btn-ghost btn-sm" data-resume-sub="' + escapeHtml(s.id) + '">Возобновить</button>'
+              : '<button type="button" class="btn btn-ghost btn-sm" data-pause-sub="' + escapeHtml(s.id) + '">Приостановить</button>') +
+            '<button type="button" class="btn btn-ghost btn-sm" data-cancel-sub="' + escapeHtml(s.id) + '">Отменить</button>' +
+            '</div>';
+        }
         return '<div class="subscription-item">' +
           '<div class="subscription-info">' +
             '<strong>' + escapeHtml(s.title) + ' · ' + formatMoney(s.amount) + ' в месяц</strong>' +
             '<span class="subscription-meta">' + escapeHtml(s.campaignTitle) + ' · ' + escapeHtml(meta) + '</span>' +
           '</div>' +
-          (active
-            ? '<button type="button" class="btn btn-ghost btn-sm" data-cancel-sub="' + escapeHtml(s.id) + '">Отменить</button>'
-            : '<span class="tag">Отменена</span>') +
+          actions +
           '</div>';
       }).join('');
       show('subscriptionsCard', true);
@@ -243,6 +258,37 @@
   }
 
   /* ---------- Отмена подписки ---------- */
+
+  function subscriptionAction(actionPath, id, btn, fallbackError) {
+    if (!btn) return;
+    btn.disabled = true;
+    fetch('/api/cabinet/subscription/' + actionPath, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-Donor-Token': getToken()
+      },
+      body: JSON.stringify({ id: id })
+    })
+      .then(function (resp) {
+        return resp.json().catch(function () { return {}; }).then(function (data) {
+          return { ok: resp.ok, data: data };
+        });
+      })
+      .then(function (result) {
+        if (result.ok) {
+          loadCabinet();
+        } else {
+          btn.disabled = false;
+          window.alert((result.data && result.data.error) || fallbackError);
+        }
+      })
+      .catch(function () {
+        btn.disabled = false;
+        window.alert('Не удалось связаться с сервером. Попробуйте ещё раз.');
+      });
+  }
 
   function cancelSubscription(id, btn) {
     if (!window.confirm('Отменить ежемесячную поддержку? Следующие списания прекратятся.')) return;
@@ -344,8 +390,19 @@
         var target = e.target;
         if (!target || !target.closest) return;
         var cancelBtn = target.closest('[data-cancel-sub]');
-        if (!cancelBtn) return;
-        cancelSubscription(cancelBtn.getAttribute('data-cancel-sub'), cancelBtn);
+        if (cancelBtn) {
+          cancelSubscription(cancelBtn.getAttribute('data-cancel-sub'), cancelBtn);
+          return;
+        }
+        var pauseBtn = target.closest('[data-pause-sub]');
+        if (pauseBtn) {
+          subscriptionAction('pause', pauseBtn.getAttribute('data-pause-sub'), pauseBtn, 'Не удалось приостановить подписку');
+          return;
+        }
+        var resumeBtn = target.closest('[data-resume-sub]');
+        if (resumeBtn) {
+          subscriptionAction('resume', resumeBtn.getAttribute('data-resume-sub'), resumeBtn, 'Не удалось возобновить подписку');
+        }
       });
     }
 

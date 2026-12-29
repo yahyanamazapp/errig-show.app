@@ -258,7 +258,9 @@
 
       if (data.monthly) {
         var subText;
-        if (data.subscription && data.subscription.active) {
+        if (data.subscription && data.subscription.active && data.subscription.paused) {
+          subText = 'Ежемесячная поддержка приостановлена. Возобновить или отменить её можно в личном кабинете.';
+        } else if (data.subscription && data.subscription.active) {
           subText = 'Ежемесячная поддержка подключена. Следующее списание — ' + formatDateTime(data.subscription.nextChargeAt) + '. Отключить автоплатёж можно через команду проекта.';
         } else if (data.subscription && !data.subscription.active) {
           subText = 'Ежемесячная поддержка приостановлена: не удалось списать очередной платёж.';

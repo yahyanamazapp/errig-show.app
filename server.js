@@ -671,6 +671,7 @@ function createSubscriptionFromDonation(donation, paymentMethod) {
     donorToken: donation.donorToken || null,
     useReceipt: !donation.receiptSkipped && receiptEnabled() && Boolean(donation.email),
     failures: 0,
+    paused: false,
     lastChargeAt: donation.paidAt || now.toISOString(),
     nextChargeAt: addMonths(now, 1).toISOString(),
     firstDonationId: donation.id
@@ -860,7 +861,7 @@ function processDueSubscriptions() {
   if (now - lastSubscriptionsRun < 30000) return;
   lastSubscriptionsRun = now;
   const due = subscriptions.filter(function (sub) {
-    return sub && sub.active && sub.paymentMethodId && sub.nextChargeAt && new Date(sub.nextChargeAt).getTime() <= now;
+    return sub && sub.active && !sub.paused && sub.paymentMethodId && sub.nextChargeAt && new Date(sub.nextChargeAt).getTime() <= now;
   });
   if (!due.length) return;
   subscriptionsBusy = true;
@@ -1370,6 +1371,7 @@ function cabinetPayload(token) {
         campaignId: s.campaignId,
         campaignTitle: campaignTitle(s.campaignId),
         active: Boolean(s.active),
+        paused: Boolean(s.paused),
         nextChargeAt: s.nextChargeAt || null,
         lastChargeAt: s.lastChargeAt || null
       };
@@ -1407,7 +1409,7 @@ function publicDonation(d) {
         }
       : null,
     subscription: sub
-      ? { active: Boolean(sub.active), nextChargeAt: sub.nextChargeAt || null }
+      ? { active: Boolean(sub.active), paused: Boolean(sub.paused), nextChargeAt: sub.nextChargeAt || null }
       : null
   };
 }
@@ -1813,6 +1815,58 @@ async function handleCabinet(req, res) {
   const token = getDonorTokenFromRequest(req);
   if (!token) return json(res, 400, { error: 'Некорректный идентификатор кабинета' });
   return json(res, 200, cabinetPayload(token));
+}
+
+async function handleCabinetPauseSubscription(req, res) {
+  const token = getDonorTokenFromRequest(req);
+  if (!token) return json(res, 400, { error: 'Некорректный идентификатор кабинета' });
+  let body;
+  try {
+    body = await readJsonBody(req, 2048);
+  } catch (err) {
+    return json(res, 400, { error: 'Некорректный формат запроса' });
+  }
+  const id = cleanText(String(body.id || ''), 64);
+  const sub = findSubscription(id);
+  if (!sub || sub.donorToken !== token) {
+    return json(res, 404, { error: 'Подписка не найдена' });
+  }
+  if (!sub.active) {
+    return json(res, 400, { error: 'Подписка отменена' });
+  }
+  if (!sub.paused) {
+    sub.paused = true;
+    sub.pausedAt = new Date().toISOString();
+    sub.nextChargeAt = null;
+    persistSubscriptions();
+  }
+  return json(res, 200, { ok: true });
+}
+
+async function handleCabinetResumeSubscription(req, res) {
+  const token = getDonorTokenFromRequest(req);
+  if (!token) return json(res, 400, { error: 'Некорректный идентификатор кабинета' });
+  let body;
+  try {
+    body = await readJsonBody(req, 2048);
+  } catch (err) {
+    return json(res, 400, { error: 'Некорректный формат запроса' });
+  }
+  const id = cleanText(String(body.id || ''), 64);
+  const sub = findSubscription(id);
+  if (!sub || sub.donorToken !== token) {
+    return json(res, 404, { error: 'Подписка не найдена' });
+  }
+  if (!sub.active) {
+    return json(res, 400, { error: 'Подписка отменена' });
+  }
+  if (sub.paused) {
+    sub.paused = false;
+    sub.pausedAt = null;
+    sub.nextChargeAt = addMonths(new Date(), 1).toISOString();
+    persistSubscriptions();
+  }
+  return json(res, 200, { ok: true });
 }
 
 async function handleCabinetAttach(req, res) {
@@ -2732,6 +2786,12 @@ const server = http.createServer(async function (req, res) {
     }
     if (pathname === '/api/cabinet/subscription/cancel' && req.method === 'POST') {
       return await handleCabinetCancelSubscription(req, res);
+    }
+    if (pathname === '/api/cabinet/subscription/pause' && req.method === 'POST') {
+      return await handleCabinetPauseSubscription(req, res);
+    }
+    if (pathname === '/api/cabinet/subscription/resume' && req.method === 'POST') {
+      return await handleCabinetResumeSubscription(req, res);
     }
 
     if (pathname === '/api/admin/login' && req.method === 'POST') {

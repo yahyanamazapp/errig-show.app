@@ -2062,6 +2062,12 @@ input[type="number"] {
   color: var(--muted);
 }
 
+.subscription-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .donation-head {
   display: flex;
   justify-content: space-between;
