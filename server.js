@@ -1282,6 +1282,34 @@ function notifyDonorTransferConfirmed(donation, baseUrl) {
   });
 }
 
+function notifyDonorSubscriptionCancelled(sub, baseUrl) {
+  if (!sub || sub.active) return Promise.resolve(false);
+  const hasEmail = Boolean(String(process.env.RESEND_API_KEY || '').trim());
+  if (!hasEmail) return Promise.resolve(false);
+  const email = isValidEmail(sub.email) ? sub.email : '';
+  if (!email) return Promise.resolve(false);
+
+  const greeting = sub.anonymous || !sub.name
+    ? 'Здравствуйте!'
+    : 'Здравствуйте, ' + sub.name + '!';
+  const dateText = formatDateMoscow(sub.cancelledAt || new Date());
+  const subject = 'Ежемесячная поддержка отменена — Ерриг Шоу';
+  const link = baseUrl ? baseUrl + '/campaign.html?id=' + encodeURIComponent(sub.campaignId) : '';
+  const text = greeting + '\n\n' +
+    'Ежемесячная поддержка отменена.\n' +
+    'Сумма: ' + formatRub(sub.amount) + ' ₽\n' +
+    'Направление: ' + campaignTitle(sub.campaignId) + '\n' +
+    'Дата отмены: ' + dateText + '\n\n' +
+    (link ? 'Если захотите поддержать проект снова: ' + link + '\n\n' : '') +
+    'Спасибо, что были с нами!\nКоманда «Ерриг Шоу»';
+  return sendResendEmail(email, subject, text).then(function () {
+    return true;
+  }).catch(function (err) {
+    console.error('Письмо об отмене подписки не отправлено (' + email + '):', err.message);
+    return false;
+  });
+}
+
 let telegramBusy = false;
 let lastTelegramRun = 0;
 let telegramOffset = 0;
@@ -2276,6 +2304,9 @@ async function handleCabinetCancelSubscription(req, res) {
     sub.nextChargeAt = null;
     sub.cancelledAt = new Date().toISOString();
     persistSubscriptions();
+    notifyDonorSubscriptionCancelled(sub, requestBaseUrl(req)).catch(function (err) {
+      console.error('Письмо об отмене подписки:', err && err.message ? err.message : err);
+    });
   }
   return json(res, 200, { ok: true });
 }
