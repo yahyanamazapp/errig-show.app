@@ -854,9 +854,12 @@ async function chargeSubscription(sub) {
 
 let subscriptionsBusy = false;
 let lastSubscriptionsRun = 0;
+let lastRemindersRun = 0;
 
 function processDueSubscriptions() {
-  if (subscriptionsBusy || !providerConfigured()) return;
+  if (subscriptionsBusy) return;
+  processSubscriptionReminders();
+  if (!providerConfigured()) return;
   const now = Date.now();
   if (now - lastSubscriptionsRun < 30000) return;
   lastSubscriptionsRun = now;
@@ -878,6 +881,72 @@ function processDueSubscriptions() {
       subscriptionsBusy = false;
     }
   })();
+}
+
+function formatDateMoscow(value) {
+  const date = new Date(value);
+  if (isNaN(date.getTime())) return '';
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Moscow',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    }).formatToParts(date);
+    let day = '';
+    let month = '';
+    let year = '';
+    parts.forEach(function (part) {
+      if (part.type === 'day') day = part.value;
+      if (part.type === 'month') month = part.value;
+      if (part.type === 'year') year = part.value;
+    });
+    if (day && month && year) return day + '.' + month + '.' + year;
+  } catch (err) {
+    /* ниже — локальное время сервера */
+  }
+  return date.toLocaleDateString('ru-RU');
+}
+
+function processSubscriptionReminders() {
+  const now = Date.now();
+  if (now - lastRemindersRun < 30000) return;
+  lastRemindersRun = now;
+  const horizon = now + 3 * 24 * 60 * 60 * 1000;
+  const targets = subscriptions.filter(function (sub) {
+    if (!sub || !sub.active || sub.paused || !sub.paymentMethodId) return false;
+    if (!sub.nextChargeAt) return false;
+    const chargeAt = new Date(sub.nextChargeAt).getTime();
+    if (!isFinite(chargeAt) || chargeAt <= now || chargeAt > horizon) return false;
+    if (sub.remindedChargeAt && sub.remindedChargeAt === sub.nextChargeAt) return false;
+    return true;
+  });
+  if (!targets.length) return;
+
+  const hasEmail = Boolean(String(process.env.RESEND_API_KEY || '').trim());
+  const base = currentBaseUrl();
+  targets.forEach(function (sub) {
+    sub.remindedChargeAt = sub.nextChargeAt;
+    const email = isValidEmail(sub.email) ? sub.email : '';
+    if (!hasEmail || !email) {
+      console.log('Напоминание о списании не отправлено (Resend не настроен или нет e-mail): подписка ' + sub.id);
+      return;
+    }
+    const dateText = formatDateMoscow(sub.nextChargeAt);
+    const amountText = formatRub(sub.amount) + ' ₽';
+    const greeting = sub.anonymous || !sub.name ? 'Здравствуйте!' : 'Здравствуйте, ' + sub.name + '!';
+    const subject = 'Напоминание о ежемесячном списании — Ерриг Шоу';
+    const text = greeting + '\n\n' +
+      'Напоминаем, что ' + dateText + ' с вашего сохранённого способа оплаты будет списано ' + amountText +
+      ' в поддержку направления «' + campaignTitle(sub.campaignId) + '».\n\n' +
+      'Приостановить или отменить подписку можно в личном кабинете' +
+      (base ? ': ' + base + '/cabinet.html' : '.') + '\n\n' +
+      'Спасибо за поддержку!\nКоманда «Ерриг Шоу»';
+    sendResendEmail(email, subject, text).catch(function (err) {
+      console.error('Напоминание о списании не отправлено (' + email + '):', err.message);
+    });
+  });
+  persistSubscriptions();
 }
 
 /* ---------- Уведомления ---------- */
@@ -1606,16 +1675,28 @@ async function handleAdminDeleteNews(req, res, newsId) {
 
 /* ---------- HTTP ---------- */
 
-function requestBaseUrl(req) {
+let lastRequestBaseUrl = '';
+
+function currentBaseUrl() {
   const envUrl = String(process.env.PUBLIC_URL || '').trim();
   if (envUrl) return envUrl.replace(/\/+$/, '');
+  return lastRequestBaseUrl;
+}
+
+function requestBaseUrl(req) {
+  const envUrl = String(process.env.PUBLIC_URL || '').trim();
+  if (envUrl) {
+    lastRequestBaseUrl = envUrl.replace(/\/+$/, '');
+    return lastRequestBaseUrl;
+  }
   const protoHeader = req.headers['x-forwarded-proto'];
   const hostHeader = req.headers['x-forwarded-host'];
   const proto = protoHeader
     ? String(protoHeader).split(',')[0].trim()
     : (req.socket && req.socket.encrypted ? 'https' : 'http');
   const host = hostHeader ? String(hostHeader).split(',')[0].trim() : String(req.headers.host || 'localhost');
-  return proto + '://' + host;
+  lastRequestBaseUrl = proto + '://' + host;
+  return lastRequestBaseUrl;
 }
 
 async function handleCreateDonation(req, res) {
@@ -2712,6 +2793,7 @@ const server = http.createServer(async function (req, res) {
   try {
     const url = new URL(req.url, 'http://localhost');
     const pathname = url.pathname;
+    requestBaseUrl(req);
 
     if (req.method === 'GET' && STATIC_FILES[pathname]) {
       return serveStatic(res, pathname);
