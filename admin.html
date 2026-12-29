@@ -280,6 +280,11 @@
               <input id="newsImage" class="input" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
               <p class="field-hint" id="newsImageName" hidden></p>
             </div>
+            <label class="checkbox">
+              <input type="checkbox" id="newsNotify">
+              <span>Отправить подписчикам</span>
+            </label>
+            <p class="field-hint">Если отмечено, после публикации новость уйдёт всем подписчикам уведомлений: на e-mail через Resend и в Telegram — заголовок, короткий текст и ссылка на сайт.</p>
             <p class="form-error" role="alert" id="newsError" hidden></p>
             <p class="field-hint" id="newsResult" hidden></p>
             <button type="button" class="btn btn-solid" id="newsSubmit">Опубликовать новость</button>

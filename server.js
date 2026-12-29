@@ -1367,6 +1367,62 @@ function handleNewsList(res) {
   return json(res, 200, { news: sortedNews().map(publicNewsItem) });
 }
 
+function adminNewsItem(n) {
+  const item = publicNewsItem(n);
+  item.notifySent = n.notifySent || null;
+  return item;
+}
+
+function handleAdminNewsList(req, res) {
+  if (!requireAdmin(req, res)) return;
+  return json(res, 200, { news: sortedNews().map(adminNewsItem) });
+}
+
+function newsExcerpt(text, limit) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= limit) return clean;
+  return clean.slice(0, limit).replace(/\s+\S*$/, '') + '…';
+}
+
+async function notifySubscribersAboutNews(item, baseUrl) {
+  const hasEmail = Boolean(String(process.env.RESEND_API_KEY || '').trim());
+  const hasTelegram = Boolean(getTelegramToken());
+  const subject = 'Новость «Ерриг Шоу»: ' + item.title;
+  const link = baseUrl + '/#news';
+  const text = newsExcerpt(item.text, 240) + '\n\nЧитать на сайте: ' + link;
+  const result = { subscribers: 0, email: 0, telegram: 0, failed: 0, at: new Date().toISOString() };
+  const tasks = notifications.map(function (n) {
+    if (!n || !n.active) return null;
+    const sends = [];
+    if (n.email && hasEmail) {
+      sends.push(sendResendEmail(n.email, subject, text).then(function () {
+        result.email += 1;
+        return true;
+      }).catch(function (err) {
+        console.error('E-mail новости не отправлен (' + n.email + '):', err.message);
+        result.failed += 1;
+        return false;
+      }));
+    }
+    if (n.telegramChatId && hasTelegram) {
+      sends.push(sendTelegramMessage(n.telegramChatId, subject + '\n\n' + text).then(function () {
+        result.telegram += 1;
+        return true;
+      }).catch(function (err) {
+        console.error('Telegram-новость не отправлена:', err.message);
+        result.failed += 1;
+        return false;
+      }));
+    }
+    if (!sends.length) return null;
+    return Promise.all(sends).then(function (outcomes) {
+      if (outcomes.indexOf(true) !== -1) result.subscribers += 1;
+    });
+  }).filter(Boolean);
+  await Promise.all(tasks);
+  return result;
+}
+
 function handleNewsImage(res, newsId) {
   const item = news.find(function (n) { return n.id === newsId; });
   if (!item || !item.image || !item.image.file) return json(res, 404, { error: 'Изображение не найдено' });
@@ -1445,11 +1501,18 @@ async function handleAdminCreateNews(req, res) {
     date: dateStr,
     title: title,
     text: text,
-    image: image
+    image: image,
+    notifySent: null
   };
   news.push(item);
   persistNews();
-  return json(res, 201, { ok: true, news: publicNewsItem(item) });
+
+  const wantsNotify = body.notify === true || body.notify === 'true' || body.notify === 1;
+  if (wantsNotify) {
+    item.notifySent = await notifySubscribersAboutNews(item, requestBaseUrl(req));
+    persistNews();
+  }
+  return json(res, 201, { ok: true, news: adminNewsItem(item) });
 }
 
 async function handleAdminDeleteNews(req, res, newsId) {
@@ -2636,6 +2699,9 @@ const server = http.createServer(async function (req, res) {
     const adminConfirmMatch = pathname.match(/^\/api\/admin\/donations\/([^/]+)\/confirm$/);
     if (adminConfirmMatch && req.method === 'POST') {
       return await handleAdminConfirmDonation(req, res, decodeURIComponent(adminConfirmMatch[1]));
+    }
+    if (pathname === '/api/admin/news' && req.method === 'GET') {
+      return handleAdminNewsList(req, res);
     }
     if (pathname === '/api/admin/news' && req.method === 'POST') {
       return await handleAdminCreateNews(req, res);

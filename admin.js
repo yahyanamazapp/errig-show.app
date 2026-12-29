@@ -889,16 +889,13 @@
   }
 
   function loadAdminNews() {
-    fetch('/api/news', { headers: { Accept: 'application/json' }, cache: 'no-store' })
-      .then(function (resp) {
-        return resp.ok ? resp.json() : null;
-      })
-      .then(function (data) {
-        if (data) renderAdminNews(data.news || []);
-      })
-      .catch(function () {
-        /* ignore */
-      });
+    return adminRequest('GET', '/api/admin/news').then(function (result) {
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) return;
+      renderAdminNews((result.data && result.data.news) || []);
+    }).catch(function () {
+      /* ignore */
+    });
   }
 
   function renderAdminNews(list) {
@@ -913,6 +910,15 @@
     wrap.innerHTML = list.map(function (n) {
       var excerpt = String(n.text || '').replace(/\s+/g, ' ').trim();
       if (excerpt.length > 160) excerpt = excerpt.slice(0, 160) + '…';
+      var mailLine = '';
+      if (n.notifySent) {
+        var ns = n.notifySent;
+        mailLine = '<div class="admin-report-meta">Рассылка подписчикам: получили ' + (ns.subscribers || 0) +
+          (ns.email ? ' · e-mail: ' + ns.email : '') +
+          (ns.telegram ? ' · Telegram: ' + ns.telegram : '') +
+          (ns.failed ? ' · не доставлено: ' + ns.failed : '') +
+          (ns.at ? ' · ' + formatDateTime(ns.at) : '') + '</div>';
+      }
       return '<div class="admin-report-item">' +
         '<div class="admin-report-head">' +
           '<strong>' + escapeHtml(n.title) + '</strong>' +
@@ -920,6 +926,7 @@
         '</div>' +
         (n.imageUrl ? '<div class="admin-report-meta">С изображением</div>' : '') +
         '<div class="admin-report-meta">' + escapeHtml(excerpt) + '</div>' +
+        mailLine +
         '<div class="admin-report-actions">' +
           '<button type="button" class="btn btn-ghost btn-sm" data-delete-news="' + escapeHtml(n.id) + '">Удалить</button>' +
         '</div>' +
@@ -936,6 +943,8 @@
     if (date) date.value = todayInputValue();
     var image = $('newsImage');
     if (image) image.value = '';
+    var notify = $('newsNotify');
+    if (notify) notify.checked = false;
     show('newsImageName', false);
   }
 
@@ -948,10 +957,12 @@
     var textEl = $('newsText');
     var dateEl = $('newsDate');
     var imageEl = $('newsImage');
+    var notifyEl = $('newsNotify');
     var title = titleEl ? titleEl.value.trim() : '';
     var text = textEl ? textEl.value.trim() : '';
     var date = dateEl ? dateEl.value : '';
     var file = imageEl && imageEl.files && imageEl.files[0] ? imageEl.files[0] : null;
+    var notifySubscribers = Boolean(notifyEl && notifyEl.checked);
 
     if (!title) {
       setText('newsError', 'Укажите заголовок новости');
@@ -980,7 +991,7 @@
     var btn = $('newsSubmit');
     if (btn) {
       btn.disabled = true;
-      btn.textContent = 'Публикуем…';
+      btn.textContent = notifySubscribers ? 'Публикуем и рассылаем…' : 'Публикуем…';
     }
 
     var imagePromise = file
@@ -995,7 +1006,8 @@
           title: title,
           text: text,
           date: date,
-          image: image
+          image: image,
+          notify: notifySubscribers
         });
       })
       .then(function (result) {
@@ -1010,7 +1022,14 @@
           show('newsError', true);
           return;
         }
-        setText('newsResult', 'Новость опубликована — она уже видна в разделе «Новости» на главной.');
+        var sent = result.data && result.data.news ? result.data.news.notifySent : null;
+        if (sent && sent.subscribers > 0) {
+          setText('newsResult', 'Новость опубликована и разослана подписчикам: получили ' + sent.subscribers + '.');
+        } else if (sent) {
+          setText('newsResult', 'Новость опубликована, но рассылка никому не дошла: нет активных подписчиков или не настроены e-mail и Telegram.');
+        } else {
+          setText('newsResult', 'Новость опубликована — она уже видна в разделе «Новости» на главной.');
+        }
         show('newsResult', true);
         resetNewsForm();
         loadAdminNews();
