@@ -7,6 +7,7 @@
   var campaigns = Array.isArray(DATA.campaigns) ? DATA.campaigns.slice() : [];
   var LS_THEME = 'errig_show_theme_v1';
   var LS_DONOR = 'errig_show_donor_token_v1';
+  var LS_PROFILE = 'errig_show_profile_v1';
   var liveState = null;
 
   function $(sel, root) {
@@ -709,6 +710,44 @@
     if (n === 3) renderDonateSummary();
   }
 
+  /* ---------- Память имени и e-mail ---------- */
+
+  function readDonorProfile() {
+    try {
+      var raw = localStorage.getItem(LS_PROFILE);
+      if (!raw) return { name: '', email: '' };
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return { name: '', email: '' };
+      return {
+        name: typeof parsed.name === 'string' ? parsed.name : '',
+        email: typeof parsed.email === 'string' ? parsed.email : ''
+      };
+    } catch (e) {
+      return { name: '', email: '' };
+    }
+  }
+
+  function writeDonorProfile(name, email) {
+    try {
+      var n = String(name || '').trim();
+      var m = String(email || '').trim();
+      if (!n && !m) {
+        localStorage.removeItem(LS_PROFILE);
+        return;
+      }
+      localStorage.setItem(LS_PROFILE, JSON.stringify({ name: n, email: m }));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  function forgetDonorField(field) {
+    var profile = readDonorProfile();
+    if (!profile[field]) return;
+    profile[field] = '';
+    writeDonorProfile(profile.name, profile.email);
+  }
+
   function resetForm(campaignId) {
     var picked = findCampaign(campaignId);
     modalState = {
@@ -727,10 +766,13 @@
     if (amount) amount.value = String(modalState.amount);
     syncChips();
     syncMonthly();
-    ['#donateName', '#donateEmail', '#donateComment'].forEach(function (s) {
-      var f = $(s);
-      if (f) f.value = '';
-    });
+    var profile = readDonorProfile();
+    var nameField = $('#donateName');
+    if (nameField) nameField.value = profile.name;
+    var emailField = $('#donateEmail');
+    if (emailField) emailField.value = profile.email;
+    var commentField = $('#donateComment');
+    if (commentField) commentField.value = '';
     var anon = $('#donateAnonymous');
     if (anon) anon.checked = false;
     var notify = $('#donateNotify');
@@ -818,6 +860,7 @@
         }
         var data = result.data || {};
         if (data.donorToken) saveDonorToken(data.donorToken);
+        writeDonorProfile(modalState.name, modalState.email);
         if (data.confirmationUrl) {
           window.location.assign(data.confirmationUrl);
           return;
@@ -1115,6 +1158,19 @@
       amountInput.addEventListener('input', function () {
         syncChips();
         hideError('#step1Error');
+      });
+    }
+
+    var donorNameInput = $('#donateName');
+    if (donorNameInput) {
+      donorNameInput.addEventListener('input', function () {
+        if (!donorNameInput.value.trim()) forgetDonorField('name');
+      });
+    }
+    var donorEmailInput = $('#donateEmail');
+    if (donorEmailInput) {
+      donorEmailInput.addEventListener('input', function () {
+        if (!donorEmailInput.value.trim()) forgetDonorField('email');
       });
     }
 
