@@ -318,10 +318,10 @@
         return resp.ok ? resp.json() : null;
       })
       .then(function (data) {
-        if (data) renderReportsList(data.reports || []);
+        renderReportsList(data && data.reports ? data.reports : []);
       })
       .catch(function () {
-        /* сервер недоступен */
+        renderReportsList([]);
       });
   }
 
@@ -375,10 +375,10 @@
         return resp.ok ? resp.json() : null;
       })
       .then(function (data) {
-        if (data) renderWall(data);
+        renderWall(data || { recent: [], supporters: [] });
       })
       .catch(function () {
-        /* сервер недоступен */
+        renderWall({ recent: [], supporters: [] });
       });
   }
 
