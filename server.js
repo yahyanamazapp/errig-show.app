@@ -889,6 +889,19 @@ function processTelegramUpdates() {
             record.updatedAt = new Date().toISOString();
             persistNotifications();
             await sendTelegramMessage(chatId, 'Готово! Вы подписаны на уведомления проекта «Ерриг Шоу»: новые сборы, достижение целей и публикация отчётов.').catch(function () {});
+          } else {
+            var alreadyLinked = false;
+            for (const n of notifications) {
+              if (n.telegramChatId === chatId) {
+                alreadyLinked = true;
+                break;
+              }
+            }
+            if (alreadyLinked) {
+              await sendTelegramMessage(chatId, 'Уведомления проекта «Ерриг Шоу» уже подключены. Отключить — команда /stop.').catch(function () {});
+            } else {
+              await sendTelegramMessage(chatId, 'Здравствуйте! Это бот проекта «Ерриг Шоу». Здесь приходят уведомления о новых сборах, достижении целей и публикации отчётов. Подключить их можно после пожертвования на сайте — на странице статуса платежа есть кнопка «Подключить Telegram». Отключить уведомления — команда /stop.').catch(function () {});
+            }
           }
         } else if (text.indexOf('/stop') === 0) {
           let changed = false;
