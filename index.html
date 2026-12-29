@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ерриг Шоу — финансовая поддержка проекта</title>
+  <meta name="description" content="Официальная платформа поддержки развлекательного проекта «Ерриг Шоу»: реалити-шоу, автоквесты, детская рубрика и школьные турниры. Целевые сборы, реквизиты и отчётность.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0b0b'/%3E%3Ctext x='32' y='41' font-family='Arial, sans-serif' font-size='24' font-weight='700' fill='%23ffffff' text-anchor='middle'%3E%D0%95%D0%A8%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('errig_show_theme_v1');
+        if (t !== 'dark' && t !== 'light') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Перейти к содержанию</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="Ерриг Шоу — на главную">
+        <span class="brand-mark" aria-hidden="true">ЕШ</span>
+        <span class="brand-text">
+          <strong>ЕРРИГ ШОУ</strong>
+          <small>платформа поддержки</small>
+        </span>
+      </a>
+
+      <nav class="nav" aria-label="Основная навигация">
+        <a href="#campaigns">Сборы</a>
+        <a href="#about">О проекте</a>
+        <a href="#help">Как помочь</a>
+        <a href="#transparency">Прозрачность</a>
+        <a href="#faq">Вопросы</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" aria-pressed="false">
+          <span class="theme-dot" aria-hidden="true"></span>
+          <span class="theme-toggle-label" id="themeToggleLabel">Белая тема</span>
+        </button>
+        <button type="button" class="btn btn-solid btn-sm" data-open-donate>Поддержать</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- HERO -->
+    <section class="hero" id="top">
+      <div class="container">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">Развлекательный медиаспортивный проект · Ингушетия</p>
+            <h1>Поддержите <span class="h1-mark">«Ерриг Шоу»</span> — эмоции без сценария</h1>
+            <p class="hero-lead">Реалити-шоу, автоквесты, детская рубрика и школьные турниры. Ваша поддержка помогает снимать новые выпуски, проводить соревнования для сотен школьников и создавать контент, который объединяет людей.</p>
+            <div class="hero-cta">
+              <button type="button" class="btn btn-solid btn-lg" data-open-donate>Поддержать проект</button>
+              <a class="btn btn-ghost btn-lg" href="#campaigns">Текущие сборы</a>
+            </div>
+            <p class="hero-note">Официальная платформа поддержки · АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ) · ИНН 0600021267</p>
+
+          </div>
+
+          <aside class="hero-panel" aria-label="Сводка по сборам">
+            <p class="hero-panel-label">Фонд поддержки</p>
+            <div>
+              <div class="hero-panel-total" id="totalRaised">0 ₽</div>
+              <div class="hero-panel-cap">собрано на платформе</div>
+            </div>
+            <div class="hero-progress" aria-hidden="true"><span id="totalBar"></span></div>
+            <div class="hero-panel-rows">
+              <div class="hero-panel-stat">
+                <strong id="totalCount">0</strong>
+                <span id="totalCountLabel">активных сборов</span>
+              </div>
+              <div class="hero-panel-stat">
+                <strong id="totalDonors">0</strong>
+                <span id="totalDonorsLabel">сторонников</span>
+              </div>
+            </div>
+            <a class="hero-panel-link" href="#campaigns">Выбрать сбор →</a>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- MARQUEE -->
+    <div class="marquee" aria-hidden="true">
+      <div class="marquee-track">
+        <span>Реалити-шоу · Автоквесты · Детская рубрика · Школьный спорт · Медиафутбол · Дикая дивизия ·&nbsp;</span>
+        <span>Реалити-шоу · Автоквесты · Детская рубрика · Школьный спорт · Медиафутбол · Дикая дивизия ·&nbsp;</span>
+      </div>
+    </div>
+
+    <!-- STATS -->
+    <section class="stats-band" aria-label="Проект в цифрах">
+      <div class="container">
+        <div class="stats-grid" id="statsBand"></div>
+      </div>
+    </section>
+
+    <!-- CAMPAIGNS -->
+    <section class="section" id="campaigns">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Целевые сборы</p>
+          <h2>Сейчас идут сборы</h2>
+          <p class="section-lead">Выберите направление, которое хотите поддержать. У каждого сбора — своя цель, понятный бюджет и отчёт о расходовании средств.</p>
+        </div>
+        <div class="campaigns-grid" id="campaignsGrid"></div>
+      </div>
+    </section>
+
+    <!-- ABOUT -->
+    <section class="section" id="about">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">О проекте</p>
+          <h2>ЕРРИГ ШОУ — эмоции без сценария</h2>
+          <p class="section-lead">«Ерриг Шоу» — уникальный проект, который объединяет энергетику, драйв и неподдельные эмоции. Мы создаём контент, который одинаково интересен и взрослым, и детям.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature">
+            <span class="feature-index">01</span>
+            <h3>Реалити-шоу</h3>
+            <p>Захватывающие истории и настоящие приключения без сценария.</p>
+          </article>
+          <article class="feature">
+            <span class="feature-index">02</span>
+            <h3>Автоквесты</h3>
+            <p>Динамичные испытания для любителей скорости и командного духа. Призовой фонд выпусков — до 500 000 ₽.</p>
+          </article>
+          <article class="feature">
+            <span class="feature-index">03</span>
+            <h3>Детская рубрика</h3>
+            <p>Познавательные и развлекательные видео для юных зрителей.</p>
+          </article>
+          <article class="feature">
+            <span class="feature-index">04</span>
+            <h3>Школьный спорт</h3>
+            <p>Кубок «Ерриг шоу» по волейболу и баскетбольный турнир среди более чем 150 школ. Финалы — во Дворце спорта «Магас» имени Берда Евлоева.</p>
+          </article>
+          <article class="feature">
+            <span class="feature-index">05</span>
+            <h3>Медиафутбол</h3>
+            <p>Ингушская медиафутбольная дружина «Ерриг шоу» — матчи, турниры и победы.</p>
+          </article>
+          <article class="feature">
+            <span class="feature-index">06</span>
+            <h3>Бойцовский клуб</h3>
+            <p>Команда профессиональных бойцов из Ингушетии «Дикая дивизия».</p>
+          </article>
+        </div>
+
+        <blockquote class="manifest">
+          <p><strong>Почему мы:</strong> разнообразие форматов — от экшн-сюжетов до лёгкого юмора; живые эмоции и настоящая атмосфера; каждый выпуск — маленькое приключение.</p>
+        </blockquote>
+      </div>
+    </section>
+
+    <!-- EXPENSES -->
+    <section class="section" id="expenses">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Куда идут средства</p>
+          <h2>Планируемая структура расходов</h2>
+          <p class="section-lead">Мы придерживаемся целевого использования пожертвований: каждый рубль идёт на конкретные задачи проекта.</p>
+        </div>
+        <div class="expenses-list" id="expensesList"></div>
+        <p class="section-note">Фактические отчёты о сборах и расходах публикуются в разделе <a href="#transparency">«Прозрачность»</a>.</p>
+      </div>
+    </section>
+
+    <!-- HELP -->
+    <section class="section" id="help">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Как помочь</p>
+          <h2>Поддержать можно не только рублём</h2>
+        </div>
+        <div class="features-grid help-grid">
+          <article class="feature">
+            <span class="feature-index">01</span>
+            <h3>Пожертвование</h3>
+            <p>Разово или ежемесячно — любая сумма помогает проекту расти.</p>
+          </article>
+          <article class="feature">
+            <span class="feature-index">02</span>
+            <h3>Партнёрство</h3>
+            <p>Бренд-интеграции в выпусках, турнирах и мероприятиях проекта.</p>
+          </article>
+          <article class="feature">
+            <span class="feature-index">03</span>
+            <h3>Медиаподдержка</h3>
+            <p>Расскажите о проекте: репост, съёмка, информационное сопровождение.</p>
+          </article>
+          <article class="feature">
+            <span class="feature-index">04</span>
+            <h3>Волонтёрство</h3>
+            <p>Помощь на мероприятиях, в организации турниров и на съёмках.</p>
+          </article>
+        </div>
+
+        <div class="help-actions">
+          <button type="button" class="btn btn-solid btn-lg" data-open-donate>Поддержать проект</button>
+          <div class="social-links">
+            <a class="btn btn-ghost" href="https://www.youtube.com/@ERRIG_SHOW" target="_blank" rel="noopener">YouTube</a>
+            <a class="btn btn-ghost" href="https://vk.com/errig_show" target="_blank" rel="noopener">ВКонтакте</a>
+            <a class="btn btn-ghost" href="https://t.me/+XVV_SczlVEQwNTRi" target="_blank" rel="noopener">Telegram</a>
+            <a class="btn btn-ghost" href="https://www.instagram.com/errig_show" target="_blank" rel="noopener">Instagram</a>
+            <a class="btn btn-ghost" href="https://xn----etbfm6aia2a7b.xn--p1ai/" target="_blank" rel="noopener">ерриг-шоу.рф</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRANSPARENCY -->
+    <section class="section" id="transparency">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Прозрачность</p>
+          <h2>Отчётность и реквизиты</h2>
+        </div>
+
+        <div class="transparency-grid">
+          <div class="principles">
+            <div class="principle">
+              <span class="principle-num">01</span>
+              <div>
+                <h3>Целевое использование</h3>
+                <p>Все поступления направляются на цели, указанные в сборе, и задачи уставной деятельности организации.</p>
+              </div>
+            </div>
+            <div class="principle">
+              <span class="principle-num">02</span>
+              <div>
+                <h3>Публичная отчётность</h3>
+                <p>Итоги сборов и структура расходов публикуются на этой странице и в официальных каналах проекта.</p>
+              </div>
+            </div>
+            <div class="principle">
+              <span class="principle-num">03</span>
+              <div>
+                <h3>Пожертвования по закону</h3>
+                <p>Пожертвования регулируются статьёй 582 Гражданского кодекса РФ; условия — публичная оферта.</p>
+              </div>
+            </div>
+            <div class="principle">
+              <span class="principle-num">04</span>
+              <div>
+                <h3>Обратная связь</h3>
+                <p>По вопросам сотрудничества и отчётности свяжитесь с командой проекта через официальные каналы.</p>
+              </div>
+            </div>
+          </div>
+
+          <aside class="legal-card" id="legalDetails">
+            <h3>Реквизиты получателя</h3>
+            <dl class="legal-dl">
+              <div class="legal-row">
+                <dt>Получатель</dt>
+                <dd>АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ)</dd>
+              </div>
+              <div class="legal-row">
+                <dt>Полное наименование</dt>
+                <dd>Автономная некоммерческая организация развития культуры, туризма и спорта «Ерриг Шоу» (Все Шоу)</dd>
+              </div>
+              <div class="legal-row">
+                <dt>ИНН</dt>
+                <dd>0600021267</dd>
+              </div>
+              <div class="legal-row">
+                <dt>КПП</dt>
+                <dd>060001001</dd>
+              </div>
+              <div class="legal-row">
+                <dt>ОГРН</dt>
+                <dd>1250600002839</dd>
+              </div>
+              <div class="legal-row">
+                <dt>Адрес</dt>
+                <dd>386230, Республика Ингушетия, г. Карабулак, ул. Чапаева, двлд. 12</dd>
+              </div>
+              <div class="legal-row">
+                <dt>Руководитель</dt>
+                <dd>Генеральный директор Гайтукиев Ислам Салманович</dd>
+              </div>
+            </dl>
+            <button type="button" class="btn btn-ghost btn-sm legal-copy" id="copyRequisites">Скопировать реквизиты</button>
+          </aside>
+        </div>
+
+        <div class="reports-wrap">
+          <table class="reports" aria-label="Сводка по сборам">
+            <thead>
+              <tr>
+                <th>Направление</th>
+                <th class="num">Цель</th>
+                <th class="num">Собрано</th>
+                <th class="num">Выполнено</th>
+              </tr>
+            </thead>
+            <tbody id="reportsBody"></tbody>
+          </table>
+        </div>
+        <p class="section-note">Сводка обновляется автоматически вместе с поступлениями на платформе.</p>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Вопросы и ответы</p>
+          <h2>Частые вопросы</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary>Куда идут средства?</summary>
+            <p class="faq-answer">Каждый сбор посвящён конкретной задаче: производству выпусков, призовому фонду, организации турниров или детской рубрике. Структура расходов опубликована в разделе «Куда идут средства».</p>
+          </details>
+          <details class="faq-item">
+            <summary>Можно ли помочь не деньгами?</summary>
+            <p class="faq-answer">Да. Мы открыты к партнёрству, медиаподдержке и волонтёрству — напишите команде проекта в официальных каналах: YouTube, ВКонтакте или Telegram.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Как оформить ежемесячную поддержку?</summary>
+            <p class="faq-answer">В форме пожертвования выберите периодичность «Ежемесячно». Первый платёж проходит сразу, следующие списываются автоматически раз в месяц с сохранённого способа оплаты (поддерживается банковскими картами и большинством банков СБП). Отключить автоплатёж можно через команду проекта.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Кто получает пожертвования?</summary>
+            <p class="faq-answer">Получатель — АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ), зарегистрированная в Республике Ингушетия: ИНН 0600021267, ОГРН 1250600002839. Реквизиты опубликованы выше.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Как узнать, на что потрачены средства?</summary>
+            <p class="faq-answer">Итоги по каждому сбору публикуются в сводке на этой странице, а подробные отчёты — в официальных каналах проекта.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Как связаться с проектом?</summary>
+            <p class="faq-answer">Официальный сайт — ерриг-шоу.рф, YouTube-канал @ERRIG_SHOW, сообщества ВКонтакте и Telegram. Ссылки — в разделе «Как помочь» и в подвале сайта.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="contacts">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a href="#top" class="brand" aria-label="Ерриг Шоу — наверх">
+            <span class="brand-mark" aria-hidden="true">ЕШ</span>
+            <span class="brand-text">
+              <strong>ЕРРИГ ШОУ</strong>
+              <small>эмоции без сценария</small>
+            </span>
+          </a>
+          <p class="footer-about">Развлекательный медиаспортивный проект из Ингушетии: реалити-шоу, автоквесты, детская рубрика, школьные турниры и медиафутбол.</p>
+        </div>
+        <div>
+          <p class="footer-title">Разделы</p>
+          <ul class="footer-links">
+            <li><a href="#campaigns">Сборы</a></li>
+            <li><a href="#about">О проекте</a></li>
+            <li><a href="#help">Как помочь</a></li>
+            <li><a href="#transparency">Прозрачность</a></li>
+            <li><a href="#faq">Вопросы</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="footer-title">Каналы</p>
+          <ul class="footer-links">
+            <li><a href="https://www.youtube.com/@ERRIG_SHOW" target="_blank" rel="noopener">YouTube @ERRIG_SHOW</a></li>
+            <li><a href="https://vk.com/errig_show" target="_blank" rel="noopener">ВКонтакте</a></li>
+            <li><a href="https://t.me/+XVV_SczlVEQwNTRi" target="_blank" rel="noopener">Telegram</a></li>
+            <li><a href="https://www.instagram.com/errig_show" target="_blank" rel="noopener">Instagram</a></li>
+            <li><a href="https://xn----etbfm6aia2a7b.xn--p1ai/" target="_blank" rel="noopener">ерриг-шоу.рф</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="footer-title">Реквизиты</p>
+          <ul class="footer-links footer-plain">
+            <li>АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ)</li>
+            <li>ИНН 0600021267</li>
+            <li>ОГРН 1250600002839</li>
+            <li>г. Карабулак, ул. Чапаева, двлд. 12</li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ). Все права защищены.</span>
+        <span>Платформа поддержки проекта · Версия 1.0</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- DONATION MODAL -->
+  <div class="modal-overlay" id="donateOverlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="donateTitle">
+      <div class="modal-top">
+        <div>
+          <p class="eyebrow">Поддержка проекта</p>
+          <h2 id="donateTitle">Пожертвование</h2>
+        </div>
+        <button type="button" class="modal-close" id="donateClose" aria-label="Закрыть окно">×</button>
+      </div>
+
+      <ol class="steps" id="donateSteps" aria-label="Шаги оформления">
+        <li data-step-ind="1" class="is-active"><span>1</span>Сумма</li>
+        <li data-step-ind="2"><span>2</span>Данные</li>
+        <li data-step-ind="3"><span>3</span>Оплата</li>
+      </ol>
+
+      <form id="donateForm" novalidate>
+        <section class="step" data-step="1">
+          <div class="field">
+            <label class="field-label" for="donateCampaign">Направление</label>
+            <div class="select-wrap">
+              <select id="donateCampaign" class="input"></select>
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="field-label" id="amountLabel">Сумма пожертвования</span>
+            <div class="amount-chips" id="amountChips" role="group" aria-labelledby="amountLabel"></div>
+            <div class="amount-custom">
+              <input id="donateAmount" class="input" type="number" inputmode="numeric" min="100" max="10000000" step="50" placeholder="Своя сумма, ₽" aria-label="Своя сумма в рублях">
+              <span class="amount-currency" aria-hidden="true">₽</span>
+            </div>
+            <p class="field-hint">Минимальная сумма — 100 ₽</p>
+          </div>
+
+          <div class="field">
+            <span class="field-label" id="freqLabel">Периодичность</span>
+            <div class="segmented" role="group" aria-labelledby="freqLabel">
+              <button type="button" class="seg-btn is-active" data-monthly="0" aria-pressed="true">Разово</button>
+              <button type="button" class="seg-btn" data-monthly="1" aria-pressed="false">Ежемесячно</button>
+            </div>
+          </div>
+
+          <p class="form-error" role="alert" id="step1Error" hidden></p>
+        </section>
+
+        <section class="step" data-step="2" hidden>
+          <div class="field">
+            <label class="field-label" for="donateName">Имя <span class="optional">необязательно</span></label>
+            <input id="donateName" class="input" type="text" autocomplete="name" maxlength="80" placeholder="Как к вам обращаться">
+          </div>
+          <div class="field">
+            <label class="field-label" for="donateEmail">E-mail для чека</label>
+            <input id="donateEmail" class="input" type="email" autocomplete="email" maxlength="120" placeholder="name@example.com">
+          </div>
+          <div class="field">
+            <label class="field-label" for="donateComment">Комментарий <span class="optional">необязательно</span></label>
+            <textarea id="donateComment" class="input" rows="2" maxlength="300" placeholder="Например, в честь команды или события"></textarea>
+          </div>
+          <label class="checkbox">
+            <input type="checkbox" id="donateAnonymous">
+            <span>Пожертвовать анонимно</span>
+          </label>
+          <p class="form-error" role="alert" id="step2Error" hidden></p>
+          <p class="field-hint">E-mail нужен для отправки электронного чека; данные не передаются третьим лицам.</p>
+        </section>
+
+        <section class="step" data-step="3" hidden>
+          <dl class="summary" id="donateSummary"></dl>
+
+          <div class="field">
+            <span class="field-label" id="methodLabel">Способ оплаты</span>
+            <div class="method-list" role="radiogroup" aria-labelledby="methodLabel">
+              <label class="method-option is-checked">
+                <input type="radio" name="method" value="sbp" checked>
+                <span>
+                  <strong>СБП</strong>
+                  <small>по QR-коду или ссылке</small>
+                </span>
+              </label>
+              <label class="method-option">
+                <input type="radio" name="method" value="card">
+                <span>
+                  <strong>Банковская карта</strong>
+                  <small>Мир, Visa, Mastercard</small>
+                </span>
+              </label>
+              <label class="method-option">
+                <input type="radio" name="method" value="requisites">
+                <span>
+                  <strong>Перевод по реквизитам</strong>
+                  <small>для организаций и ИП</small>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="requisites-note" id="requisitesNote" hidden>
+            <p>Получатель: АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ)</p>
+            <p>ИНН 0600021267 · КПП 060001001 · ОГРН 1250600002839</p>
+            <p>Назначение платежа: «Пожертвование на уставную деятельность»</p>
+          </div>
+
+          <div class="consent-note" id="monthlyNote" hidden>
+            <p><strong>Ежемесячная поддержка.</strong> Первый платёж проходит сейчас, следующие списываются автоматически раз в месяц с сохранённого способа оплаты. Отключить автоплатёж можно через команду проекта.</p>
+          </div>
+
+          <p class="field-hint">После подтверждения откроется страница оплаты: для СБП и карты — защищённая страница платёжной системы, для перевода по реквизитам — реквизиты и номер пожертвования.</p>
+          <p class="form-error" role="alert" id="step3Error" hidden></p>
+        </section>
+
+        <div class="modal-actions" id="modalActions">
+          <button type="button" class="btn btn-ghost" id="donateBack" hidden>Назад</button>
+          <button type="button" class="btn btn-solid btn-grow" id="donateNext">Продолжить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <noscript>
+    <div class="noscript">Для работы формы пожертвования и интерактивных разделов включите JavaScript.</div>
+  </noscript>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

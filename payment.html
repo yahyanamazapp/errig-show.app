@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Статус пожертвования — Ерриг Шоу</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0b0b'/%3E%3Ctext x='32' y='41' font-family='Arial, sans-serif' font-size='24' font-weight='700' fill='%23ffffff' text-anchor='middle'%3E%D0%95%D0%A8%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('errig_show_theme_v1');
+        if (t !== 'dark' && t !== 'light') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand" aria-label="Ерриг Шоу — на главную">
+        <span class="brand-mark" aria-hidden="true">ЕШ</span>
+        <span class="brand-text">
+          <strong>ЕРРИГ ШОУ</strong>
+          <small>платформа поддержки</small>
+        </span>
+      </a>
+      <div class="header-actions">
+        <button type="button" class="theme-toggle" id="themeToggle" aria-label="Переключить тему" aria-pressed="false">
+          <span class="theme-dot" aria-hidden="true"></span>
+          <span class="theme-toggle-label" id="themeToggleLabel">Белая тема</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="status-page">
+    <div class="container">
+      <div class="status-card">
+        <p class="eyebrow">Пожертвование · Ерриг Шоу</p>
+        <h1 id="statusTitle">Загружаем данные…</h1>
+        <p class="status-lead" id="statusLead"></p>
+        <div class="status-badge" id="statusBadge" hidden></div>
+        <div class="status-loading" id="statusLoading" hidden>
+          <span class="status-pulse" aria-hidden="true"></span>
+          Проверяем статус платежа…
+        </div>
+        <dl class="summary" id="statusSummary" hidden></dl>
+        <div class="status-note" id="receiptBlock" hidden></div>
+        <div class="status-note" id="subscriptionBlock" hidden></div>
+        <div class="status-requisites" id="requisitesBlock" hidden>
+          <p>Получатель: АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ)</p>
+          <p>ИНН 0600021267 · КПП 060001001 · ОГРН 1250600002839</p>
+          <p>Адрес: 386230, Республика Ингушетия, г. Карабулак, ул. Чапаева, двлд. 12</p>
+          <p id="requisitesPurpose">Назначение платежа: «Пожертвование на уставную деятельность»</p>
+        </div>
+        <p class="form-error" role="alert" id="statusError" hidden></p>
+        <div class="status-actions" id="statusActions" hidden>
+          <button type="button" class="btn btn-ghost" id="printReceipt">Распечатать квитанцию</button>
+          <a class="btn btn-solid" href="index.html">На главную</a>
+        </div>
+        <p class="field-hint" id="statusHint" hidden></p>
+      </div>
+    </div>
+  </main>
+
+  <noscript>
+    <div class="noscript">Для отображения статуса пожертвования включите JavaScript.</div>
+  </noscript>
+
+  <script src="payment.js"></script>
+</body>
+</html>
