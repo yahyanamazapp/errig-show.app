@@ -1736,13 +1736,12 @@ function adminDonationItem(d) {
   };
 }
 
-function handleAdminDonations(req, res, url) {
-  if (!requireAdmin(req, res)) return;
+function filteredAdminDonations(url) {
   const q = cleanText(String(url.searchParams.get('q') || ''), 120).toLowerCase();
   const campaign = String(url.searchParams.get('campaign') || 'all');
   const status = String(url.searchParams.get('status') || 'all');
 
-  const filtered = donations
+  return donations
     .filter(function (d) {
       if (!d) return false;
       if (campaign !== 'all' && (d.campaignId || 'general') !== campaign) return false;
@@ -1758,6 +1757,11 @@ function handleAdminDonations(req, res, url) {
     .sort(function (a, b) {
       return String(b.createdAt).localeCompare(String(a.createdAt));
     });
+}
+
+function handleAdminDonations(req, res, url) {
+  if (!requireAdmin(req, res)) return;
+  const filtered = filteredAdminDonations(url);
 
   let amount = 0;
   let paid = 0;
@@ -1773,6 +1777,77 @@ function handleAdminDonations(req, res, url) {
     donations: filtered.slice(0, 500).map(adminDonationItem),
     totals: { count: filtered.length, amount: amount, paid: paid, awaiting: awaiting }
   });
+}
+
+function csvCell(value) {
+  let s = String(value === undefined || value === null ? '' : value);
+  s = s.replace(/[\r\n]+/g, ' ');
+  if (/[;"]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+
+function formatCsvDate(iso) {
+  try {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    const parts = new Intl.DateTimeFormat('ru-RU', {
+      timeZone: 'Europe/Moscow',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    }).formatToParts(d);
+    const get = function (type) {
+      const part = parts.find(function (p) { return p.type === type; });
+      return part ? part.value : '';
+    };
+    return get('day') + '.' + get('month') + '.' + get('year') + ' ' + get('hour') + ':' + get('minute');
+  } catch (err) {
+    return String(iso || '').slice(0, 16).replace('T', ' ');
+  }
+}
+
+function csvDonationMethod(d) {
+  if (d.method === 'requisites') return 'Перевод по реквизитам';
+  if (d.method === 'sbp') return 'СБП';
+  if (d.method === 'card') return 'Банковская карта';
+  return d.method || '';
+}
+
+function csvDonationStatus(status) {
+  if (status === 'succeeded') return 'Оплачено';
+  if (status === 'pending') return 'Ожидает оплаты';
+  if (status === 'pending_transfer') return 'Ожидает перевода';
+  if (status === 'canceled') return 'Отменён';
+  return status || '';
+}
+
+function handleAdminDonationsCsv(req, res, url) {
+  if (!requireAdmin(req, res)) return;
+  const filtered = filteredAdminDonations(url);
+  const lines = ['Дата;Номер;Сумма;Направление;Способ;Статус;Имя;E-mail;Комментарий'];
+  filtered.forEach(function (d) {
+    lines.push([
+      formatCsvDate(d.paidAt || d.createdAt),
+      d.number || '',
+      String(Number(d.amount) || 0),
+      campaignTitle(d.campaignId),
+      csvDonationMethod(d),
+      csvDonationStatus(d.status),
+      d.anonymous ? 'Анонимно' : (d.name || ''),
+      d.email || '',
+      d.comment || ''
+    ].map(csvCell).join(';'));
+  });
+  const csv = '\uFEFF' + lines.join('\r\n') + '\r\n';
+  const date = new Date().toISOString().slice(0, 10);
+  res.writeHead(200, {
+    'Content-Type': 'text/csv; charset=utf-8',
+    'Content-Disposition': 'attachment; filename="errig-show-donations-' + date + '.csv"',
+    'Cache-Control': 'no-store'
+  });
+  res.end(csv);
 }
 
 async function handleAdminConfirmDonation(req, res, id) {
@@ -2070,6 +2145,9 @@ const server = http.createServer(async function (req, res) {
     }
     if (pathname === '/api/admin/donations' && req.method === 'GET') {
       return handleAdminDonations(req, res, url);
+    }
+    if (pathname === '/api/admin/donations/export.csv' && req.method === 'GET') {
+      return handleAdminDonationsCsv(req, res, url);
     }
     const adminConfirmMatch = pathname.match(/^\/api\/admin\/donations\/([^/]+)\/confirm$/);
     if (adminConfirmMatch && req.method === 'POST') {

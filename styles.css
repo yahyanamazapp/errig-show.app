@@ -3396,3 +3396,19 @@ body {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+
+
+/* Панель экспорта пожертвований */
+
+.donations-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.donations-toolbar .report-totals {
+  flex: 1 1 auto;
+  margin-bottom: 0;
+}

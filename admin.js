@@ -564,8 +564,7 @@
     }).join('');
   }
 
-  function loadDonations() {
-    if (donationsLoading) return;
+  function buildDonationsQuery() {
     var qEl = $('donSearch');
     var campEl = $('donCampaign');
     var statusEl = $('donStatus');
@@ -574,7 +573,13 @@
     if (q) params.push('q=' + encodeURIComponent(q));
     if (campEl && campEl.value && campEl.value !== 'all') params.push('campaign=' + encodeURIComponent(campEl.value));
     if (statusEl && statusEl.value && statusEl.value !== 'all') params.push('status=' + encodeURIComponent(statusEl.value));
-    var url = '/api/admin/donations' + (params.length ? '?' + params.join('&') : '');
+    return params.join('&');
+  }
+
+  function loadDonations() {
+    if (donationsLoading) return;
+    var qs = buildDonationsQuery();
+    var url = '/api/admin/donations' + (qs ? '?' + qs : '');
     donationsLoading = true;
     show('donationsError', false);
     adminRequest('GET', url).then(function (result) {
@@ -791,6 +796,65 @@
     });
   }
 
+  function exportDonationsCsv() {
+    var btn = $('donExport');
+    var qs = buildDonationsQuery();
+    var url = '/api/admin/donations/export.csv' + (qs ? '?' + qs : '');
+    show('donationsError', false);
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Готовим файл…';
+    }
+    fetch(url, {
+      headers: { Accept: 'text/csv', 'X-Admin-Token': adminToken },
+      cache: 'no-store'
+    })
+      .then(function (resp) {
+        if (resp.status === 401) {
+          logout();
+          setText('adminLoginError', 'Неверный пароль панели');
+          show('adminLoginError', true);
+          return null;
+        }
+        if (!resp.ok) {
+          return resp.json().catch(function () { return {}; }).then(function (data) {
+            setText('donationsError', (data && data.error) || 'Не удалось выгрузить CSV');
+            show('donationsError', true);
+            return null;
+          });
+        }
+        return resp.blob().then(function (blob) {
+          return { blob: blob };
+        });
+      })
+      .then(function (result) {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Скачать CSV';
+        }
+        if (!result) return;
+        var d = new Date();
+        var name = 'errig-show-donations-' + d.getFullYear() + '-' +
+          ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + '.csv';
+        var objectUrl = URL.createObjectURL(result.blob);
+        var link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = name;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 2000);
+      })
+      .catch(function () {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Скачать CSV';
+        }
+        setText('donationsError', 'Не удалось связаться с сервером');
+        show('donationsError', true);
+      });
+  }
+
   /* ---------- Вход ---------- */
 
   function enterPanel() {
@@ -946,6 +1010,8 @@
     if (donCampaign) donCampaign.addEventListener('change', loadDonations);
     var donStatus = $('donStatus');
     if (donStatus) donStatus.addEventListener('change', loadDonations);
+    var donExport = $('donExport');
+    if (donExport) donExport.addEventListener('click', exportDonationsCsv);
     var donBody = $('donationsBody');
     if (donBody) {
       donBody.addEventListener('click', function (e) {
