@@ -162,6 +162,64 @@
 
   /* ---------- Состояние ---------- */
 
+  function formatShare(share) {
+    var n = Math.round((Number(share) || 0) * 10) / 10;
+    return String(n).replace('.', ',') + '%';
+  }
+
+  function renderPaymentMethods(summary) {
+    var wrap = $('adminMethods');
+    if (!wrap) return;
+    if (!summary || !summary.all || !summary.month) {
+      wrap.innerHTML = '';
+      show('adminMethods', false);
+      return;
+    }
+    var methods = [
+      ['sbp', 'СБП'],
+      ['card', 'Банковская карта'],
+      ['requisites', 'Перевод по реквизитам']
+    ];
+    function cell(row, isTotal) {
+      var share = isTotal ? (row.amount > 0 ? 100 : 0) : row.share;
+      return '<td class="method-cell">' +
+        '<strong>' + escapeHtml(formatMoney(row.amount)) + '</strong>' +
+        '<span>' + escapeHtml(String(row.count || 0)) + ' шт. · ' + escapeHtml(formatShare(share)) + '</span>' +
+        '</td>';
+    }
+    function methodRow(key) {
+      return (summary.all.methods && summary.all.methods[key]) || { count: 0, amount: 0, share: 0 };
+    }
+    function monthRow(key) {
+      return (summary.month.methods && summary.month.methods[key]) || { count: 0, amount: 0, share: 0 };
+    }
+    var rows = methods.map(function (item) {
+      return '<tr>' +
+        '<td>' + escapeHtml(item[1]) + '</td>' +
+        cell(methodRow(item[0]), false) +
+        cell(monthRow(item[0]), false) +
+        '</tr>';
+    });
+    rows.push('<tr class="total-row">' +
+      '<td>Всего</td>' +
+      cell(summary.all.total, true) +
+      cell(summary.month.total, true) +
+      '</tr>');
+    wrap.innerHTML =
+      '<h3 class="admin-methods-title">Успешные пожертвования по способам оплаты</h3>' +
+      '<div class="donations-table-wrap">' +
+      '<table class="methods-table" aria-label="Пожертвования по способам оплаты">' +
+        '<thead><tr>' +
+          '<th>Способ оплаты</th>' +
+          '<th class="num">За всё время</th>' +
+          '<th class="num">За текущий месяц</th>' +
+        '</tr></thead>' +
+        '<tbody>' + rows.join('') + '</tbody>' +
+      '</table>' +
+      '</div>';
+    show('adminMethods', true);
+  }
+
   function loadOverview() {
     return adminRequest('GET', '/api/admin/overview').then(function (result) {
       if (handleAuthFailure(result)) return;
@@ -175,6 +233,7 @@
         'Подписчиков: по e-mail — ' + d.subscribers.email + ', в Telegram — ' + d.subscribers.telegram + '. ' +
         'Отчётов: ' + d.reports + '. Пожертвований в базе: ' + d.donations + '.';
       setText('adminOverview', text);
+      renderPaymentMethods(d.paymentMethods);
     }).catch(function () {
       setText('adminOverview', 'Сервер недоступен. Проверьте подключение.');
     });

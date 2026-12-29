@@ -2630,6 +2630,43 @@ async function handleAdminSaveTeamNotify(req, res) {
   return json(res, 200, { ok: true, email: email, chatId: chatId });
 }
 
+function paymentMethodsSummary() {
+  const currentMonth = todayDateString().slice(0, 7);
+  const methods = ['sbp', 'card', 'requisites'];
+  const result = {
+    all: { total: { count: 0, amount: 0 }, methods: {} },
+    month: { total: { count: 0, amount: 0 }, methods: {} }
+  };
+  methods.forEach(function (method) {
+    result.all.methods[method] = { count: 0, amount: 0 };
+    result.month.methods[method] = { count: 0, amount: 0 };
+  });
+  donations.forEach(function (d) {
+    if (!d || d.status !== 'succeeded') return;
+    const method = methods.indexOf(d.method) !== -1 ? d.method : null;
+    if (!method) return;
+    const amount = Number(d.amount) || 0;
+    result.all.total.count += 1;
+    result.all.total.amount += amount;
+    result.all.methods[method].count += 1;
+    result.all.methods[method].amount += amount;
+    if (moscowMonthKey(d.paidAt || d.createdAt) === currentMonth) {
+      result.month.total.count += 1;
+      result.month.total.amount += amount;
+      result.month.methods[method].count += 1;
+      result.month.methods[method].amount += amount;
+    }
+  });
+  ['all', 'month'].forEach(function (scope) {
+    const totalAmount = result[scope].total.amount;
+    methods.forEach(function (method) {
+      const row = result[scope].methods[method];
+      row.share = totalAmount > 0 ? Math.round((row.amount / totalAmount) * 1000) / 10 : 0;
+    });
+  });
+  return result;
+}
+
 function handleAdminOverview(req, res) {
   if (!requireAdmin(req, res)) return;
   const emailCount = notifications.filter(function (n) { return n && n.active && n.email; }).length;
@@ -2641,7 +2678,8 @@ function handleAdminOverview(req, res) {
     },
     subscribers: { email: emailCount, telegram: tgCount },
     reports: reports.length,
-    donations: donations.length
+    donations: donations.length,
+    paymentMethods: paymentMethodsSummary()
   });
 }
 
