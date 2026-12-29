@@ -449,6 +449,62 @@
     });
   }
 
+  /* ---------- Банковские реквизиты для перевода ---------- */
+
+  function fillRequisitesForm(r) {
+    if (!r) return;
+    var acc = $('reqAccount');
+    if (acc) acc.value = r.account || '';
+    var bik = $('reqBik');
+    if (bik) bik.value = r.bik || '';
+    var bank = $('reqBank');
+    if (bank) bank.value = r.bank || '';
+    var corr = $('reqCorr');
+    if (corr) corr.value = r.corrAccount || '';
+  }
+
+  function loadRequisites() {
+    adminRequest('GET', '/api/admin/requisites').then(function (result) {
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) return;
+      fillRequisitesForm(result.data);
+    }).catch(function () {
+      /* ignore */
+    });
+  }
+
+  function saveRequisites() {
+    show('reqError', false);
+    show('reqResult', false);
+    var accountEl = $('reqAccount');
+    var bikEl = $('reqBik');
+    var bankEl = $('reqBank');
+    var corrEl = $('reqCorr');
+    var btn = $('reqSave');
+    if (btn) btn.disabled = true;
+    adminRequest('POST', '/api/admin/requisites', {
+      account: accountEl ? accountEl.value : '',
+      bik: bikEl ? bikEl.value : '',
+      bank: bankEl ? bankEl.value : '',
+      corrAccount: corrEl ? corrEl.value : ''
+    }).then(function (result) {
+      if (btn) btn.disabled = false;
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) {
+        setText('reqError', (result.data && result.data.error) || 'Не удалось сохранить реквизиты');
+        show('reqError', true);
+        return;
+      }
+      fillRequisitesForm(result.data && result.data.requisites);
+      setText('reqResult', 'Реквизиты сохранены — они уже показываются в форме пожертвования и на странице статуса.');
+      show('reqResult', true);
+    }).catch(function () {
+      if (btn) btn.disabled = false;
+      setText('reqError', 'Не удалось связаться с сервером');
+      show('reqError', true);
+    });
+  }
+
   /* ---------- Вход ---------- */
 
   function enterPanel() {
@@ -456,6 +512,7 @@
     show('adminPanel', true);
     loadOverview();
     loadReportsList();
+    loadRequisites();
   }
 
   function login() {
@@ -583,6 +640,9 @@
 
     var announceBtn = $('announceBtn');
     if (announceBtn) announceBtn.addEventListener('click', announceCampaign);
+
+    var reqSaveBtn = $('reqSave');
+    if (reqSaveBtn) reqSaveBtn.addEventListener('click', saveRequisites);
 
     addExpenseRow();
     updateReportTotals();

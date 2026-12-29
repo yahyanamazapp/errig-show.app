@@ -3020,3 +3020,26 @@ body {
   height: 96px;
   max-width: 100%;
 }
+
+
+/* Реквизиты для перевода */
+
+.req-cap {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.req-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.requisites-copy,
+.status-copy {
+  margin-top: 12px;
+}

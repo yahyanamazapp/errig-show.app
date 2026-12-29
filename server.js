@@ -24,10 +24,27 @@ const SUBSCRIPTIONS_FILE = path.join(DATA_DIR, 'subscriptions.json');
 const REPORTS_FILE = path.join(DATA_DIR, 'reports.json');
 const NOTIFICATIONS_FILE = path.join(DATA_DIR, 'notifications.json');
 const META_FILE = path.join(DATA_DIR, 'meta.json');
+const REQUISITES_FILE = path.join(DATA_DIR, 'requisites.json');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 
 const YOOKASSA_BASE = String(process.env.YOOKASSA_API_URL || 'https://api.yookassa.ru/v3').replace(/\/+$/, '');
 const RESEND_API_URL = 'https://api.resend.com/emails';
+
+const ORG = {
+  recipient: 'АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ)',
+  inn: '0600021267',
+  kpp: '060001001',
+  ogrn: '1250600002839',
+  address: '386230, Республика Ингушетия, г. Карабулак, ул. Чапаева, двлд. 12'
+};
+
+/* Реквизиты для перевода по реквизитам по умолчанию; меняются в панели команды. */
+const DEFAULT_REQUISITES = {
+  account: '40703810260510000067',
+  bik: '040702615',
+  bank: 'СТАВРОПОЛЬСКОЕ ОТДЕЛЕНИЕ N5230 ПАО СБЕРБАНК',
+  corrAccount: '30101810907020000615'
+};
 
 const DOC_TYPES = {
   'application/pdf': 'pdf',
@@ -110,6 +127,30 @@ function persistNotifications() {
 
 function persistMeta() {
   writeJsonFile(META_FILE, meta);
+}
+
+function digits(value) {
+  return String(value === undefined || value === null ? '' : value).replace(/[^0-9]/g, '');
+}
+
+function normalizeRequisites(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const account = digits(src.account);
+  const bik = digits(src.bik);
+  const corrAccount = digits(src.corrAccount);
+  const bank = cleanText(String(src.bank || ''), 200);
+  return {
+    account: account.length === 20 ? account : DEFAULT_REQUISITES.account,
+    bik: bik.length === 9 ? bik : DEFAULT_REQUISITES.bik,
+    bank: bank || DEFAULT_REQUISITES.bank,
+    corrAccount: corrAccount.length === 20 ? corrAccount : DEFAULT_REQUISITES.corrAccount
+  };
+}
+
+let requisites = normalizeRequisites(readJsonFile(REQUISITES_FILE, null));
+
+function persistRequisites() {
+  writeJsonFile(REQUISITES_FILE, requisites);
 }
 
 /* ---------- Вспомогательные функции ---------- */
@@ -1492,6 +1533,47 @@ async function handleAdminLogin(req, res) {
   return json(res, 200, { ok: true });
 }
 
+function publicRequisites() {
+  return {
+    recipient: ORG.recipient,
+    inn: ORG.inn,
+    kpp: ORG.kpp,
+    ogrn: ORG.ogrn,
+    address: ORG.address,
+    account: requisites.account,
+    bik: requisites.bik,
+    bank: requisites.bank,
+    corrAccount: requisites.corrAccount,
+    filled: Boolean(requisites.account && requisites.bik && requisites.bank && requisites.corrAccount)
+  };
+}
+
+function handleAdminGetRequisites(req, res) {
+  if (!requireAdmin(req, res)) return;
+  return json(res, 200, publicRequisites());
+}
+
+async function handleAdminSaveRequisites(req, res) {
+  if (!requireAdmin(req, res)) return;
+  let body;
+  try {
+    body = await readJsonBody(req, 8 * 1024);
+  } catch (err) {
+    return json(res, 400, { error: 'Некорректный формат запроса' });
+  }
+  const account = digits(body.account);
+  const bik = digits(body.bik);
+  const corrAccount = digits(body.corrAccount);
+  const bank = cleanText(String(body.bank || ''), 200);
+  if (account.length !== 20) return json(res, 400, { error: 'Расчётный счёт должен содержать 20 цифр' });
+  if (bik.length !== 9) return json(res, 400, { error: 'БИК должен содержать 9 цифр' });
+  if (corrAccount.length !== 20) return json(res, 400, { error: 'Корреспондентский счёт должен содержать 20 цифр' });
+  if (!bank) return json(res, 400, { error: 'Укажите наименование банка' });
+  requisites = { account: account, bik: bik, bank: bank, corrAccount: corrAccount };
+  persistRequisites();
+  return json(res, 200, { ok: true, requisites: publicRequisites() });
+}
+
 function handleAdminOverview(req, res) {
   if (!requireAdmin(req, res)) return;
   const emailCount = notifications.filter(function (n) { return n && n.active && n.email; }).length;
@@ -1718,6 +1800,10 @@ const server = http.createServer(async function (req, res) {
       return await handleWebhook(req, res);
     }
 
+    if (req.method === 'GET' && pathname === '/api/requisites') {
+      return json(res, 200, publicRequisites());
+    }
+
     if (req.method === 'GET' && pathname === '/api/wall') {
       return json(res, 200, publicWall(url.searchParams.get('limit')));
     }
@@ -1746,6 +1832,12 @@ const server = http.createServer(async function (req, res) {
     }
     if (pathname === '/api/admin/overview' && req.method === 'GET') {
       return handleAdminOverview(req, res);
+    }
+    if (pathname === '/api/admin/requisites' && req.method === 'GET') {
+      return handleAdminGetRequisites(req, res);
+    }
+    if (pathname === '/api/admin/requisites' && req.method === 'POST') {
+      return await handleAdminSaveRequisites(req, res);
     }
     if (pathname === '/api/admin/reports' && req.method === 'POST') {
       return await handleAdminCreateReport(req, res);

@@ -449,8 +449,10 @@
       var radio = $('input[type="radio"]', label);
       label.classList.toggle('is-checked', !!(radio && radio.checked));
     });
+    var isRequisites = selectedMethod() === 'requisites';
     var note = $('#requisitesNote');
-    if (note) note.hidden = selectedMethod() !== 'requisites';
+    if (note) note.hidden = !isRequisites;
+    if (isRequisites) ensureDonateRequisites();
   }
 
   function renderSummary(el, rows, totalIndex) {
@@ -738,6 +740,100 @@
     });
   }
 
+  /* ---------- Реквизиты для перевода по реквизитам ---------- */
+
+  var publicRequisites = null;
+  var donateRequisitesText = '';
+  var donateRequisitesLoading = false;
+
+  function requisitesFallbackText() {
+    return 'Получатель: АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ)\n' +
+      'ИНН 0600021267 · КПП 060001001 · ОГРН 1250600002839\n' +
+      'Назначение платежа: Пожертвование на уставную деятельность';
+  }
+
+  function requisitesToText(req, purpose) {
+    if (!req) return requisitesFallbackText();
+    var lines = [
+      'Получатель: ' + req.recipient,
+      'ИНН: ' + req.inn + ' · КПП: ' + req.kpp + ' · ОГРН: ' + req.ogrn,
+      'Расчётный счёт: ' + req.account,
+      'Банк: ' + req.bank,
+      'БИК: ' + req.bik,
+      'Корреспондентский счёт: ' + req.corrAccount
+    ];
+    if (req.address) lines.push('Адрес: ' + req.address);
+    lines.push('Назначение платежа: ' + purpose);
+    return lines.join('\n');
+  }
+
+  function paintDonateRequisites() {
+    var content = $('#requisitesNoteContent');
+    if (!content) return;
+    if (!publicRequisites) {
+      content.innerHTML =
+        '<p><span class="req-cap">Получатель</span>АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ)</p>' +
+        '<p><span class="req-cap">ИНН · КПП · ОГРН</span>0600021267 · 060001001 · 1250600002839</p>' +
+        '<p><span class="req-cap">Назначение платежа</span>Пожертвование на уставную деятельность</p>' +
+        '<p class="field-hint">Полные банковские реквизиты появятся, когда команда проекта заполнит их в панели.</p>';
+      donateRequisitesText = requisitesFallbackText();
+      return;
+    }
+    var r = publicRequisites;
+    content.innerHTML =
+      '<p><span class="req-cap">Получатель</span>' + escapeHtml(r.recipient) + '</p>' +
+      '<p><span class="req-cap">ИНН · КПП · ОГРН</span>' + escapeHtml(r.inn + ' · ' + r.kpp + ' · ' + r.ogrn) + '</p>' +
+      '<p><span class="req-cap">Расчётный счёт</span>' + escapeHtml(r.account) + '</p>' +
+      '<p><span class="req-cap">Банк</span>' + escapeHtml(r.bank) + '</p>' +
+      '<p><span class="req-cap">БИК</span>' + escapeHtml(r.bik) + '</p>' +
+      '<p><span class="req-cap">Корреспондентский счёт</span>' + escapeHtml(r.corrAccount) + '</p>' +
+      '<p><span class="req-cap">Назначение платежа</span>Пожертвование на уставную деятельность <span class="req-note">(номер пожертвования присвоится после подтверждения)</span></p>';
+    donateRequisitesText = requisitesToText(r, 'Пожертвование на уставную деятельность (номер присваивается после подтверждения)');
+  }
+
+  function ensureDonateRequisites() {
+    var content = $('#requisitesNoteContent');
+    if (!content) return;
+    if (publicRequisites) {
+      paintDonateRequisites();
+      return;
+    }
+    if (donateRequisitesLoading) return;
+    if (typeof fetch !== 'function') {
+      paintDonateRequisites();
+      return;
+    }
+    donateRequisitesLoading = true;
+    fetch('/api/requisites', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then(function (resp) {
+        return resp.ok ? resp.json() : null;
+      })
+      .then(function (data) {
+        donateRequisitesLoading = false;
+        if (data && data.account && data.bik && data.bank && data.corrAccount) {
+          publicRequisites = data;
+        }
+        paintDonateRequisites();
+      })
+      .catch(function () {
+        donateRequisitesLoading = false;
+        paintDonateRequisites();
+      });
+  }
+
+  function initDonateRequisitesCopy() {
+    var btn = $('#copyRequisitesNote');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var text = donateRequisitesText || requisitesFallbackText();
+      copyText(text).then(function () {
+        flashButton(btn, 'Скопировано ✓');
+      }).catch(function () {
+        flashButton(btn, 'Не удалось скопировать');
+      });
+    });
+  }
+
   /* ---------- События ---------- */
 
   function bindEvents() {
@@ -851,6 +947,7 @@
     }
 
     initCopy();
+    initDonateRequisitesCopy();
   }
 
   function openFromQuery() {

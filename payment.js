@@ -104,6 +104,97 @@
     el.hidden = false;
   }
 
+  /* ---------- Реквизиты для перевода по реквизитам ---------- */
+
+  var pubRequisites = null;
+  var requisitesCopyText = '';
+  var requisitesLoading = false;
+
+  function paintRequisites(content, req, purpose) {
+    if (!content) return;
+    if (!req) {
+      content.innerHTML =
+        '<p><span class="req-cap">Получатель</span>АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ)</p>' +
+        '<p><span class="req-cap">ИНН · КПП · ОГРН</span>0600021267 · 060001001 · 1250600002839</p>' +
+        '<p><span class="req-cap">Назначение платежа</span>' + escapeHtml(purpose) + '</p>' +
+        '<p class="field-hint">Полные банковские реквизиты уточняйте у команды проекта.</p>';
+      requisitesCopyText = 'Получатель: АНО РКТС «ЕРРИГ ШОУ» (ВСЕ ШОУ)\n' +
+        'ИНН 0600021267 · КПП 060001001 · ОГРН 1250600002839\n' +
+        'Назначение платежа: ' + purpose;
+      return;
+    }
+    content.innerHTML =
+      '<p><span class="req-cap">Получатель</span>' + escapeHtml(req.recipient) + '</p>' +
+      '<p><span class="req-cap">ИНН · КПП · ОГРН</span>' + escapeHtml(req.inn + ' · ' + req.kpp + ' · ' + req.ogrn) + '</p>' +
+      '<p><span class="req-cap">Расчётный счёт</span>' + escapeHtml(req.account) + '</p>' +
+      '<p><span class="req-cap">Банк</span>' + escapeHtml(req.bank) + '</p>' +
+      '<p><span class="req-cap">БИК</span>' + escapeHtml(req.bik) + '</p>' +
+      '<p><span class="req-cap">Корреспондентский счёт</span>' + escapeHtml(req.corrAccount) + '</p>' +
+      '<p><span class="req-cap">Назначение платежа</span>' + escapeHtml(purpose) + '</p>';
+    requisitesCopyText = [
+      'Получатель: ' + req.recipient,
+      'ИНН: ' + req.inn + ' · КПП: ' + req.kpp + ' · ОГРН: ' + req.ogrn,
+      'Расчётный счёт: ' + req.account,
+      'Банк: ' + req.bank,
+      'БИК: ' + req.bik,
+      'Корреспондентский счёт: ' + req.corrAccount,
+      'Назначение платежа: ' + purpose
+    ].join('\n');
+  }
+
+  function renderRequisitesForTransfer(number) {
+    var content = $('requisitesContent');
+    if (!content) return;
+    var purpose = 'Пожертвование на уставную деятельность № ' + (number || '');
+    if (pubRequisites) {
+      paintRequisites(content, pubRequisites, purpose);
+      return;
+    }
+    if (requisitesLoading || typeof fetch !== 'function') {
+      paintRequisites(content, null, purpose);
+      return;
+    }
+    requisitesLoading = true;
+    fetch('/api/requisites', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then(function (resp) {
+        return resp.ok ? resp.json() : null;
+      })
+      .then(function (data) {
+        requisitesLoading = false;
+        if (data && data.account && data.bik && data.bank && data.corrAccount) {
+          pubRequisites = data;
+        }
+        paintRequisites(content, pubRequisites, purpose);
+      })
+      .catch(function () {
+        requisitesLoading = false;
+        paintRequisites(content, null, purpose);
+      });
+  }
+
+  function copyTextToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) resolve();
+        else reject(new Error('copy failed'));
+      } catch (e) {
+        reject(e);
+      }
+    });
+  }
+
   function render() {
     var data = current;
     if (!data) return;
@@ -179,8 +270,7 @@
       lead.textContent = 'Переведите сумму по реквизитам ниже. В назначении платежа укажите номер пожертвования — после поступления средств оно будет учтено в сборе.';
       badge.textContent = 'Ожидает перевода';
       badge.hidden = false;
-      var purpose = $('requisitesPurpose');
-      if (purpose) purpose.textContent = 'Назначение платежа: «Пожертвование № ' + (data.number || '') + '»';
+      renderRequisitesForTransfer(data.number);
       show('requisitesBlock', true);
       actions.hidden = false;
       setText('statusHint', 'Перевод выполняется через ваш банк; статус на этой странице не обновляется автоматически.');
@@ -280,6 +370,19 @@
         } catch (e) {
           /* ignore */
         }
+      });
+    }
+    var copyReqBtn = $('copyRequisitesBtn');
+    if (copyReqBtn) {
+      copyReqBtn.addEventListener('click', function () {
+        var original = copyReqBtn.textContent;
+        copyTextToClipboard(requisitesCopyText || '').then(function () {
+          copyReqBtn.textContent = 'Скопировано ✓';
+          window.setTimeout(function () { copyReqBtn.textContent = original; }, 2000);
+        }).catch(function () {
+          copyReqBtn.textContent = 'Не удалось скопировать';
+          window.setTimeout(function () { copyReqBtn.textContent = original; }, 2000);
+        });
       });
     }
     document.addEventListener('visibilitychange', function () {

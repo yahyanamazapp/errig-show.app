@@ -66,6 +66,30 @@
           </div>
 
           <div class="panel-card">
+            <h2>Банковские реквизиты для перевода</h2>
+            <p class="panel-lead">Показываются в форме пожертвования и на странице статуса при выборе «Перевод по реквизитам».</p>
+            <div class="field">
+              <label class="field-label" for="reqAccount">Расчётный счёт</label>
+              <input id="reqAccount" class="input" type="text" inputmode="numeric" autocomplete="off" maxlength="24" placeholder="20 цифр">
+            </div>
+            <div class="field">
+              <label class="field-label" for="reqBik">БИК банка</label>
+              <input id="reqBik" class="input" type="text" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="9 цифр">
+            </div>
+            <div class="field">
+              <label class="field-label" for="reqBank">Наименование банка</label>
+              <input id="reqBank" class="input" type="text" autocomplete="off" maxlength="200" placeholder="Например, ПАО СБЕРБАНК">
+            </div>
+            <div class="field">
+              <label class="field-label" for="reqCorr">Корреспондентский счёт</label>
+              <input id="reqCorr" class="input" type="text" inputmode="numeric" autocomplete="off" maxlength="24" placeholder="20 цифр">
+            </div>
+            <p class="form-error" role="alert" id="reqError" hidden></p>
+            <p class="field-hint" id="reqResult" hidden></p>
+            <button type="button" class="btn btn-solid" id="reqSave">Сохранить реквизиты</button>
+          </div>
+
+          <div class="panel-card">
             <h2>Новый отчёт</h2>
             <form id="reportForm" novalidate>
               <div class="field">
