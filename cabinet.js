@@ -206,6 +206,9 @@
             escapeHtml(formatDateTime(d.paidAt || d.createdAt)) + ' · ' + escapeHtml(methodLabel(d)) + '</div>' +
           '<div class="donation-actions">' +
             '<a class="btn btn-ghost btn-sm" href="payment.html?id=' + encodeURIComponent(d.id) + '">Статус</a>' +
+            (d.status === 'succeeded'
+              ? '<a class="btn btn-ghost btn-sm" href="dogovor.html?id=' + encodeURIComponent(d.id) + '">Договор</a>'
+              : '') +
             '<a class="btn btn-solid btn-sm" href="' + escapeHtml(repeatHref(d, data.donor)) + '">Повторить</a>' +
           '</div>' +
           '</div>';

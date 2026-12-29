@@ -199,7 +199,7 @@
     var data = current;
     if (!data) return;
 
-    ['statusBadge', 'statusLoading', 'statusSummary', 'receiptBlock', 'subscriptionBlock', 'telegramBlock', 'requisitesBlock', 'statusActions', 'statusHint', 'statusError'].forEach(function (id) {
+    ['statusBadge', 'statusLoading', 'statusSummary', 'receiptBlock', 'subscriptionBlock', 'telegramBlock', 'requisitesBlock', 'statusActions', 'statusHint', 'statusError', 'dogovorLink'].forEach(function (id) {
       show(id, false);
     });
     var badge = $('statusBadge');
@@ -228,6 +228,12 @@
       badge.classList.add('is-success');
       badge.hidden = false;
       actions.hidden = false;
+
+      var dogovorLink = $('dogovorLink');
+      if (dogovorLink) {
+        dogovorLink.setAttribute('href', 'dogovor.html?id=' + encodeURIComponent(data.id));
+        dogovorLink.hidden = false;
+      }
 
       if (data.receipt && data.receipt.email) {
         var receiptText;

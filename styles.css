@@ -3620,3 +3620,237 @@ body {
     color: #000000 !important;
   }
 }
+
+/* Договор пожертвования */
+
+.dogovor-sheet {
+  max-width: 820px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  padding: 24px 20px;
+}
+
+@media (min-width: 640px) {
+  .dogovor-sheet {
+    padding: 40px 44px;
+  }
+}
+
+.dogovor-head {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 18px;
+  margin-bottom: 24px;
+}
+
+.dogovor-title {
+  font-size: clamp(1.5rem, 5vw, 2.3rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+  margin: 10px 0 6px;
+  text-wrap: balance;
+}
+
+.dogovor-date {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.dogovor-block {
+  margin-bottom: 26px;
+}
+
+.dogovor-block:last-child {
+  margin-bottom: 0;
+}
+
+.dogovor-block h2 {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+
+.dogovor-lead {
+  margin: 0 0 14px;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.dogovor-parties {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin: 0;
+}
+
+@media (min-width: 720px) {
+  .dogovor-parties {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.dogovor-party {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  padding: 14px 16px;
+}
+
+.dogovor-party dt {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.dogovor-party dd {
+  margin: 6px 0 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.dogovor-party dd strong {
+  display: block;
+  font-weight: 800;
+}
+
+.dogovor-party-line {
+  display: block;
+  color: var(--ink-soft);
+}
+
+.dogovor-terms {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--line);
+  overflow: hidden;
+}
+
+.dogovor-terms > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  background: var(--bg);
+  padding: 12px 16px;
+}
+
+.dogovor-terms dt {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.dogovor-terms dd {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.dogovor-words {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+.dogovor-signatures {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 22px;
+  margin-bottom: 22px;
+}
+
+@media (min-width: 640px) {
+  .dogovor-signatures {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.dogovor-sign {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dogovor-sign-cap {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.dogovor-sign-name {
+  font-size: 0.95rem;
+  font-weight: 700;
+  min-height: 1.4em;
+  overflow-wrap: anywhere;
+}
+
+.dogovor-sign-line {
+  display: block;
+  height: 1px;
+  margin-top: 18px;
+  background: var(--ink);
+}
+
+.dogovor-sign-note {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.dogovor-date-line {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+}
+
+@media print {
+  .dogovor-sheet {
+    max-width: none;
+    border-color: #999999 !important;
+    border-radius: 0;
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+  .dogovor-head,
+  .dogovor-party,
+  .dogovor-terms {
+    border-color: #999999 !important;
+  }
+  .dogovor-party,
+  .dogovor-terms > div {
+    background: #ffffff !important;
+  }
+  .dogovor-title,
+  .dogovor-party dd,
+  .dogovor-party dd strong,
+  .dogovor-terms dd,
+  .dogovor-sign-name {
+    color: #000000 !important;
+  }
+  .dogovor-sign-line {
+    background: #000000 !important;
+  }
+  .dogovor-sheet,
+  .dogovor-block {
+    break-inside: avoid;
+  }
+}
