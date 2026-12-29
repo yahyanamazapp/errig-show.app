@@ -1641,7 +1641,11 @@ const STATIC_FILES = {
   '/cabinet.html': ['cabinet.html', 'text/html; charset=utf-8'],
   '/cabinet.js': ['cabinet.js', 'application/javascript; charset=utf-8'],
   '/admin.html': ['admin.html', 'text/html; charset=utf-8'],
-  '/admin.js': ['admin.js', 'application/javascript; charset=utf-8']
+  '/admin.js': ['admin.js', 'application/javascript; charset=utf-8'],
+  '/favicon.png': ['favicon.png', 'image/png'],
+  '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
+  '/assets/logo.png': ['assets/logo.png', 'image/png'],
+  '/assets/logo-mark.png': ['assets/logo-mark.png', 'image/png']
 };
 
 function serveStatic(res, pathname) {
