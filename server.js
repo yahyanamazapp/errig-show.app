@@ -576,6 +576,7 @@ function applyProviderPayment(donation, payment) {
       donation.status = 'succeeded';
       donation.paidAt = payment.captured_at || new Date().toISOString();
       changed = true;
+      notifyTeamAboutDonation(donation);
     }
     const pm = payment.payment_method;
     if (pm) {
@@ -895,6 +896,53 @@ function notifySubscribers(eventKey, subject, text) {
     }
   });
   return Promise.all(tasks);
+}
+
+/* ---------- Уведомления команде о новых пожертвованиях ---------- */
+
+function teamNotifySettings() {
+  const raw = meta && meta.teamNotify && typeof meta.teamNotify === 'object' ? meta.teamNotify : {};
+  return {
+    email: typeof raw.email === 'string' ? raw.email.trim() : '',
+    chatId: raw.chatId === undefined || raw.chatId === null ? '' : String(raw.chatId).trim()
+  };
+}
+
+function donationMethodText(d) {
+  if (d.method === 'requisites') return 'Перевод по реквизитам';
+  if (d.method === 'sbp') return 'СБП';
+  if (d.method === 'card') return 'Банковская карта';
+  return d.method || '';
+}
+
+function notifyTeamAboutDonation(donation) {
+  if (!donation || donation.status !== 'succeeded') return;
+  const settings = teamNotifySettings();
+  const hasEmail = Boolean(String(process.env.RESEND_API_KEY || '').trim());
+  const hasTelegram = Boolean(getTelegramToken());
+  if (!(settings.email && hasEmail) && !(settings.chatId && hasTelegram)) return;
+
+  const donorName = donation.anonymous ? 'Анонимно' : (donation.name || 'Без имени');
+  const text = [
+    'Новое пожертвование',
+    'Номер: ' + (donation.number || ''),
+    'Сумма: ' + formatRub(donation.amount) + ' ₽',
+    'Направление: ' + campaignTitle(donation.campaignId),
+    'Способ: ' + donationMethodText(donation),
+    'Имя: ' + donorName
+  ].join('\n');
+  const subject = 'Новое пожертвование ' + formatRub(donation.amount) + ' ₽ · ' + (donation.number || '');
+
+  if (settings.email && hasEmail) {
+    sendResendEmail(settings.email, subject, text).catch(function (err) {
+      console.error('Уведомление команде (e-mail) не отправлено:', err.message);
+    });
+  }
+  if (settings.chatId && hasTelegram) {
+    sendTelegramMessage(settings.chatId, text).catch(function (err) {
+      console.error('Уведомление команде (Telegram) не отправлено:', err.message);
+    });
+  }
 }
 
 let telegramBusy = false;
@@ -1864,8 +1912,36 @@ async function handleAdminConfirmDonation(req, res, id) {
   donation.paidAt = new Date().toISOString();
   donation.confirmedBy = 'admin';
   persistDonations();
+  notifyTeamAboutDonation(donation);
   maybeNotifyGoal(donation);
   return json(res, 200, { ok: true, donation: adminDonationItem(donation) });
+}
+
+function handleAdminGetTeamNotify(req, res) {
+  if (!requireAdmin(req, res)) return;
+  return json(res, 200, teamNotifySettings());
+}
+
+async function handleAdminSaveTeamNotify(req, res) {
+  if (!requireAdmin(req, res)) return;
+  let body;
+  try {
+    body = await readJsonBody(req, 4 * 1024);
+  } catch (err) {
+    return json(res, 400, { error: 'Некорректный формат запроса' });
+  }
+  const email = cleanText(String(body.email || ''), 120);
+  const chatId = cleanText(String(body.chatId || ''), 64);
+  if (email && !isValidEmail(email)) {
+    return json(res, 400, { error: 'Проверьте e-mail команды' });
+  }
+  if (chatId && !/^-?\d{1,20}$/.test(chatId) && !/^@[A-Za-z0-9_]{3,64}$/.test(chatId)) {
+    return json(res, 400, { error: 'Проверьте Telegram chat ID: число (например, -1001234567890) или @username' });
+  }
+  if (!meta.teamNotify || typeof meta.teamNotify !== 'object') meta.teamNotify = {};
+  meta.teamNotify = { email: email, chatId: chatId };
+  persistMeta();
+  return json(res, 200, { ok: true, email: email, chatId: chatId });
 }
 
 function handleAdminOverview(req, res) {
@@ -2142,6 +2218,12 @@ const server = http.createServer(async function (req, res) {
     }
     if (pathname === '/api/admin/requisites' && req.method === 'POST') {
       return await handleAdminSaveRequisites(req, res);
+    }
+    if (pathname === '/api/admin/team-notify' && req.method === 'GET') {
+      return handleAdminGetTeamNotify(req, res);
+    }
+    if (pathname === '/api/admin/team-notify' && req.method === 'POST') {
+      return await handleAdminSaveTeamNotify(req, res);
     }
     if (pathname === '/api/admin/donations' && req.method === 'GET') {
       return handleAdminDonations(req, res, url);

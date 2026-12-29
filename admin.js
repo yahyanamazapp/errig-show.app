@@ -509,6 +509,54 @@
     });
   }
 
+  /* ---------- Уведомления команде ---------- */
+
+  function fillTeamNotifyForm(data) {
+    if (!data) return;
+    var email = $('teamEmail');
+    if (email) email.value = data.email || '';
+    var chat = $('teamChat');
+    if (chat) chat.value = data.chatId || '';
+  }
+
+  function loadTeamNotify() {
+    adminRequest('GET', '/api/admin/team-notify').then(function (result) {
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) return;
+      fillTeamNotifyForm(result.data);
+    }).catch(function () {
+      /* ignore */
+    });
+  }
+
+  function saveTeamNotify() {
+    show('teamNotifyError', false);
+    show('teamNotifyResult', false);
+    var emailEl = $('teamEmail');
+    var chatEl = $('teamChat');
+    var btn = $('teamNotifySave');
+    if (btn) btn.disabled = true;
+    adminRequest('POST', '/api/admin/team-notify', {
+      email: emailEl ? emailEl.value.trim() : '',
+      chatId: chatEl ? chatEl.value.trim() : ''
+    }).then(function (result) {
+      if (btn) btn.disabled = false;
+      if (handleAuthFailure(result)) return;
+      if (!result.ok) {
+        setText('teamNotifyError', (result.data && result.data.error) || 'Не удалось сохранить настройки');
+        show('teamNotifyError', true);
+        return;
+      }
+      fillTeamNotifyForm(result.data);
+      setText('teamNotifyResult', 'Настройки сохранены. Уведомления приходят, когда канал настроен: e-mail — через Resend, Telegram — через подключённого бота.');
+      show('teamNotifyResult', true);
+    }).catch(function () {
+      if (btn) btn.disabled = false;
+      setText('teamNotifyError', 'Не удалось связаться с сервером');
+      show('teamNotifyError', true);
+    });
+  }
+
   /* ---------- Журнал пожертвований ---------- */
 
   var donationsSearchTimer = null;
@@ -865,6 +913,7 @@
     loadRequisites();
     loadDonations();
     loadAdminNews();
+    loadTeamNotify();
   }
 
   function login() {
@@ -995,6 +1044,9 @@
 
     var reqSaveBtn = $('reqSave');
     if (reqSaveBtn) reqSaveBtn.addEventListener('click', saveRequisites);
+
+    var teamNotifySave = $('teamNotifySave');
+    if (teamNotifySave) teamNotifySave.addEventListener('click', saveTeamNotify);
 
     var donSearch = $('donSearch');
     if (donSearch) {

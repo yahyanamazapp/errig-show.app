@@ -90,6 +90,22 @@
           </div>
 
           <div class="panel-card">
+            <h2>Уведомления команде</h2>
+            <p class="panel-lead">Короткое сообщение при каждом успешном пожертвовании: номер, сумма, направление, способ и имя жертвователя. E-mail отправляется через Resend, Telegram — через подключённого бота; можно указать оба канала или один.</p>
+            <div class="field">
+              <label class="field-label" for="teamEmail">E-mail команды</label>
+              <input id="teamEmail" class="input" type="email" autocomplete="off" maxlength="120" placeholder="team@example.com">
+            </div>
+            <div class="field">
+              <label class="field-label" for="teamChat">Telegram chat ID</label>
+              <input id="teamChat" class="input" type="text" autocomplete="off" maxlength="64" placeholder="-1001234567890 или @channel">
+            </div>
+            <p class="form-error" role="alert" id="teamNotifyError" hidden></p>
+            <p class="field-hint" id="teamNotifyResult" hidden></p>
+            <button type="button" class="btn btn-solid" id="teamNotifySave">Сохранить</button>
+          </div>
+
+          <div class="panel-card">
             <h2>Пожертвования</h2>
             <p class="panel-lead">Все поступления на платформе. Переводы по реквизитам подтверждаются вручную — после подтверждения запись зачисляется в выбранный сбор.</p>
             <div class="donations-filters">
