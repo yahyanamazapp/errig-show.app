@@ -559,7 +559,8 @@
           '<span class="tag">' + escapeHtml(c.category) + '</span>' +
         '</div>' +
         '<div class="admin-report-meta">Собрано ' + formatMoney(c.raised) + ' из ' + formatMoney(c.goal) + ' · ' + pct +
-          '% · сторонников: ' + c.donors + (c.hidden ? ' · скрыт' : '') + '</div>' +
+          '% · сторонников: ' + c.donors + (c.endsAt ? ' · до ' + formatNewsDate(c.endsAt) : '') +
+          (c.completed ? ' · завершён' : '') + (c.hidden ? ' · скрыт' : '') + '</div>' +
         '<div class="admin-report-actions">' +
           '<button type="button" class="btn btn-ghost btn-sm" data-edit-campaign="' + escapeHtml(c.id) + '">Редактировать</button> ' +
           '<button type="button" class="btn btn-ghost btn-sm" data-toggle-campaign="' + escapeHtml(c.id) + '" data-hidden="' + (c.hidden ? '1' : '0') + '">' +
@@ -579,6 +580,8 @@
     if (desc) desc.value = '';
     var goal = $('campGoal');
     if (goal) goal.value = '';
+    var endsAt = $('campEndsAt');
+    if (endsAt) endsAt.value = '';
     show('campResetBtn', false);
     var btn = $('campSaveBtn');
     if (btn) btn.textContent = 'Создать сбор';
@@ -603,6 +606,8 @@
     if (desc) desc.value = camp.description || '';
     var goal = $('campGoal');
     if (goal) goal.value = camp.goal ? String(camp.goal) : '';
+    var endsAt = $('campEndsAt');
+    if (endsAt) endsAt.value = camp.endsAt || '';
     var btn = $('campSaveBtn');
     if (btn) btn.textContent = 'Сохранить изменения';
     show('campResetBtn', true);
@@ -625,11 +630,13 @@
     var catEl = $('campCategory');
     var descEl = $('campDescription');
     var goalEl = $('campGoal');
+    var endsAtEl = $('campEndsAt');
     var title = titleEl ? titleEl.value.trim() : '';
     var category = catEl ? catEl.value.trim() : '';
     var description = descEl ? descEl.value.trim() : '';
     var goalRaw = goalEl ? goalEl.value.trim() : '';
     var goal = Math.round(Number(goalRaw));
+    var endsAt = endsAtEl ? endsAtEl.value.trim() : '';
 
     if (!title) {
       setText('campError', 'Укажите название сбора');
@@ -646,13 +653,18 @@
       show('campError', true);
       return;
     }
+    if (endsAt && !/^\d{4}-\d{2}-\d{2}$/.test(endsAt)) {
+      setText('campError', 'Укажите дату окончания в формате ГГГГ-ММ-ДД');
+      show('campError', true);
+      return;
+    }
 
     campaignSaving = true;
     var btn = $('campSaveBtn');
     if (btn) btn.disabled = true;
 
     var wasEditing = Boolean(editingCampaignId);
-    var payload = { title: title, category: category, description: description, goal: goal };
+    var payload = { title: title, category: category, description: description, goal: goal, endsAt: endsAt || null };
     if (editingCampaignId) payload.id = editingCampaignId;
 
     adminRequest('POST', '/api/admin/campaigns', payload).then(function (result) {

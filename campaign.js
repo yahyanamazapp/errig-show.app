@@ -118,8 +118,20 @@
     return { raised: raised, donors: donors, pct: pct };
   }
 
+  function todayIsoDate() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+
+  function isCampaignCompleted(c) {
+    if (!c) return false;
+    if (typeof c.completed === 'boolean') return c.completed;
+    return Boolean(c.endsAt) && todayIsoDate() > String(c.endsAt);
+  }
+
   function renderMain(c) {
     var s = campaignStats(c);
+    var done = isCampaignCompleted(c);
     document.title = c.title + ' — Ерриг Шоу';
 
     setText('campaignCategory', c.category || 'Сбор');
@@ -130,6 +142,9 @@
     setText('campPercent', s.pct + '%');
     setText('campDonors', formatNumber(s.donors) + ' ' + plural(s.donors, ['сторонник', 'сторонника', 'сторонников']));
 
+    var statusTag = $('campaignStatus');
+    if (statusTag) statusTag.hidden = !done;
+
     var fill = $('campProgressFill');
     if (fill) fill.style.width = s.pct + '%';
     var bar = $('campProgressBar');
@@ -139,7 +154,15 @@
     }
     var donateBtn = $('campDonateBtn');
     if (donateBtn) {
-      donateBtn.setAttribute('href', 'index.html?donate=1&campaign=' + encodeURIComponent(c.id) + '#campaigns');
+      if (done) {
+        donateBtn.textContent = 'Сбор завершён';
+        donateBtn.removeAttribute('href');
+        donateBtn.setAttribute('aria-disabled', 'true');
+      } else {
+        donateBtn.textContent = 'Поддержать';
+        donateBtn.setAttribute('href', 'index.html?donate=1&campaign=' + encodeURIComponent(c.id) + '#campaigns');
+        donateBtn.removeAttribute('aria-disabled');
+      }
     }
   }
 

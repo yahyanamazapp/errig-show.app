@@ -150,6 +150,27 @@
     return c ? c.title : 'На усмотрение проекта';
   }
 
+  function todayIsoDate() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+
+  function isCampaignCompleted(c) {
+    if (!c) return false;
+    if (typeof c.completed === 'boolean') return c.completed;
+    return Boolean(c.endsAt) && todayIsoDate() > String(c.endsAt);
+  }
+
+  function campaignsForMain() {
+    var active = [];
+    var finished = [];
+    campaigns.forEach(function (c) {
+      if (isCampaignCompleted(c)) finished.push(c);
+      else active.push(c);
+    });
+    return active.concat(finished);
+  }
+
   function campaignStats(c) {
     var live = liveState && liveState.campaigns ? liveState.campaigns[c.id] : null;
     var raised = live && typeof live.raised === 'number' ? live.raised : c.raised;
@@ -215,9 +236,10 @@
     if (!grid) return;
     var emptyEl = $('#campaignsEmpty');
     if (emptyEl) emptyEl.hidden = campaigns.length > 0;
-    grid.innerHTML = campaigns.map(function (c) {
+    grid.innerHTML = campaignsForMain().map(function (c) {
       var s = campaignStats(c);
-      var status = s.pct >= 100 ? 'Цель достигнута' : (s.pct >= 75 ? 'Почти цель' : 'Идёт сбор');
+      var done = isCampaignCompleted(c);
+      var status = done ? 'Сбор завершён' : (s.pct >= 100 ? 'Цель достигнута' : (s.pct >= 75 ? 'Почти цель' : 'Идёт сбор'));
       return '<article class="campaign-card" data-id="' + escapeHtml(c.id) + '">' +
         '<div class="campaign-top">' +
           '<span class="tag">' + escapeHtml(c.category) + '</span>' +
@@ -236,7 +258,9 @@
           '<span class="campaign-donors">' + formatNumber(s.donors) + ' ' + plural(s.donors, ['сторонник', 'сторонника', 'сторонников']) + '</span>' +
           '<div class="campaign-actions">' +
             '<a class="btn btn-ghost btn-sm" href="campaign.html?id=' + encodeURIComponent(c.id) + '">Подробнее</a>' +
-            '<button type="button" class="btn btn-solid btn-sm" data-donate="' + escapeHtml(c.id) + '">Поддержать</button>' +
+            (done
+              ? '<button type="button" class="btn btn-solid btn-sm" disabled>Сбор завершён</button>'
+              : '<button type="button" class="btn btn-solid btn-sm" data-donate="' + escapeHtml(c.id) + '">Поддержать</button>') +
           '</div>' +
         '</div>' +
       '</article>';
@@ -247,7 +271,7 @@
     var body = $('#reportsBody');
     if (!body) return;
     var t = totals();
-    var rows = campaigns.map(function (c) {
+    var rows = campaignsForMain().map(function (c) {
       var s = campaignStats(c);
       return '<tr>' +
         '<td>' + escapeHtml(c.title) + '</td>' +
@@ -465,6 +489,7 @@
     var prev = sel.value;
     var opts = ['<option value="general">На усмотрение проекта</option>'];
     campaigns.forEach(function (c) {
+      if (isCampaignCompleted(c)) return;
       opts.push('<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.title) + '</option>');
     });
     sel.innerHTML = opts.join('');
@@ -561,8 +586,9 @@
   }
 
   function resetForm(campaignId) {
+    var picked = findCampaign(campaignId);
     modalState = {
-      campaignId: findCampaign(campaignId) ? campaignId : 'general',
+      campaignId: picked && !isCampaignCompleted(picked) ? picked.id : 'general',
       monthly: false,
       amount: 1000,
       name: '',

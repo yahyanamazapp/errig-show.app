@@ -178,6 +178,7 @@ function seedCampaignsFromData() {
       raised: Number(c.raised) > 0 ? Math.round(Number(c.raised)) : 0,
       donors: Number(c.donors) > 0 ? Math.round(Number(c.donors)) : 0,
       hidden: false,
+      endsAt: null,
       createdAt: new Date().toISOString()
     };
   }).filter(function (c) {
@@ -361,6 +362,30 @@ function isVisibleCampaign(c) {
   return Boolean(c) && !c.hidden;
 }
 
+function normalizeCampaignEndsAt(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const parsed = new Date(raw + 'T00:00:00Z');
+  if (isNaN(parsed.getTime())) return null;
+  if (parsed.toISOString().slice(0, 10) !== raw) return null;
+  return raw;
+}
+
+function todayDateString() {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(new Date());
+  } catch (err) {
+    const now = new Date();
+    return now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2);
+  }
+}
+
+function isCampaignCompleted(c) {
+  if (!c || !c.endsAt) return false;
+  return String(c.endsAt) < todayDateString();
+}
+
 function campaignStatsAll() {
   const stats = {};
   campaigns.forEach(function (c) {
@@ -427,7 +452,9 @@ function publicCampaignsList() {
       description: c.description || '',
       goal: Number(c.goal) || 0,
       raised: s.raised,
-      donors: s.donors
+      donors: s.donors,
+      endsAt: c.endsAt || null,
+      completed: isCampaignCompleted(c)
     };
   });
 }
@@ -1994,6 +2021,8 @@ function adminCampaignItem(c, stats) {
     description: c.description || '',
     goal: Number(c.goal) || 0,
     hidden: Boolean(c.hidden),
+    endsAt: c.endsAt || null,
+    completed: isCampaignCompleted(c),
     raised: s.raised,
     donors: s.donors
   };
@@ -2023,6 +2052,12 @@ async function handleAdminSaveCampaign(req, res) {
   if (!description) return json(res, 400, { error: 'Добавьте описание сбора' });
   if (!isFinite(goal) || goal < 1) return json(res, 400, { error: 'Укажите цель сбора в рублях' });
   if (goal > 100000000000) return json(res, 400, { error: 'Слишком большая цель сбора' });
+  const endsAtRaw = cleanText(String(body.endsAt || ''), 10);
+  let endsAt = null;
+  if (endsAtRaw) {
+    endsAt = normalizeCampaignEndsAt(endsAtRaw);
+    if (!endsAt) return json(res, 400, { error: 'Укажите дату окончания в формате ГГГГ-ММ-ДД' });
+  }
 
   const id = cleanText(String(body.id || ''), 64);
   if (id) {
@@ -2038,6 +2073,7 @@ async function handleAdminSaveCampaign(req, res) {
     existing.category = category;
     existing.description = description;
     existing.goal = goal;
+    existing.endsAt = endsAt;
     existing.updatedAt = new Date().toISOString();
     persistCampaigns();
     return json(res, 200, { ok: true, campaign: adminCampaignItem(existing, campaignStatsAll()) });
@@ -2052,6 +2088,7 @@ async function handleAdminSaveCampaign(req, res) {
     raised: 0,
     donors: 0,
     hidden: false,
+    endsAt: endsAt,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   };

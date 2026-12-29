@@ -84,6 +84,11 @@
               <label class="field-label" for="campGoal">Цель, ₽</label>
               <input id="campGoal" class="input" type="number" inputmode="numeric" min="1" step="1" placeholder="Например, 500000">
             </div>
+            <div class="field">
+              <label class="field-label" for="campEndsAt">Дата окончания (необязательно)</label>
+              <input id="campEndsAt" class="input" type="date">
+              <p class="field-hint">После этой даты сбор на сайте помечается как завершённый: вместо кнопки «Поддержать» появляется «Сбор завершён», а сам сбор уходит в конец списка на главной.</p>
+            </div>
             <p class="form-error" role="alert" id="campError" hidden></p>
             <p class="field-hint" id="campResult" hidden></p>
             <div class="camp-form-actions">
