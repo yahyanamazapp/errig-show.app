@@ -777,6 +777,8 @@
     if (anon) anon.checked = false;
     var notify = $('#donateNotify');
     if (notify) notify.checked = false;
+    var consent = $('#donateConsent');
+    if (consent) consent.checked = false;
     $$('input[name="method"]', form).forEach(function (r) {
       r.checked = r.value === 'sbp';
     });
@@ -905,6 +907,11 @@
       }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
         showError('#step2Error', 'Проверьте адрес электронной почты');
+        return;
+      }
+      var consentEl = $('#donateConsent');
+      if (consentEl && !consentEl.checked) {
+        showError('#step2Error', 'Отметьте согласие на обработку персональных данных');
         return;
       }
       var nameEl = $('#donateName');
@@ -1183,6 +1190,7 @@
           syncMethods();
           if (currentStep === 3) renderDonateSummary();
         }
+        if (e.target && e.target.id === 'donateConsent') hideError('#step2Error');
       });
       form.addEventListener('keydown', function (e) {
         if (e.key !== 'Enter') return;
