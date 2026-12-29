@@ -1234,6 +1234,45 @@
     }
   }
 
+  /* ---------- Кнопка «Наверх» ---------- */
+
+  function initToTop() {
+    var btn = $('#toTopBtn');
+    if (!btn) return;
+    var ticking = false;
+    function sync() {
+      ticking = false;
+      var threshold = window.innerHeight || 600;
+      var y = window.pageYOffset || document.documentElement.scrollTop || 0;
+      btn.hidden = y <= threshold;
+    }
+    function onScroll() {
+      if (ticking) return;
+      ticking = true;
+      if (window.requestAnimationFrame) window.requestAnimationFrame(sync);
+      else window.setTimeout(sync, 100);
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    window.addEventListener('pageshow', function (e) {
+      if (e.persisted) onScroll();
+    });
+    btn.addEventListener('click', function () {
+      var smooth = false;
+      try {
+        smooth = 'scrollBehavior' in document.documentElement.style;
+      } catch (e) {
+        /* ignore */
+      }
+      if (smooth) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        window.scrollTo(0, 0);
+      }
+    });
+    sync();
+  }
+
   function init() {
     initTheme();
     renderStats();
@@ -1244,6 +1283,7 @@
     if (modal) modal.setAttribute('tabindex', '-1');
     updateAll();
     bindEvents();
+    initToTop();
     fetchState();
     fetchReports();
     fetchWall();
