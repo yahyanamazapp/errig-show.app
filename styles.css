@@ -3452,6 +3452,12 @@ body {
   gap: 14px;
 }
 
+.news-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+}
+
 @media (min-width: 760px) {
   .news-grid {
     grid-template-columns: repeat(2, 1fr);
