@@ -1079,6 +1079,32 @@ function notifyTeamAboutDonation(donation) {
   }
 }
 
+function notifyDonorTransferConfirmed(donation, baseUrl) {
+  if (!donation || donation.status !== 'succeeded') return Promise.resolve(false);
+  const hasEmail = Boolean(String(process.env.RESEND_API_KEY || '').trim());
+  if (!hasEmail) return Promise.resolve(false);
+  const email = isValidEmail(donation.email) ? donation.email : '';
+  if (!email) return Promise.resolve(false);
+
+  const greeting = donation.anonymous || !donation.name
+    ? 'Здравствуйте!'
+    : 'Здравствуйте, ' + donation.name + '!';
+  const subject = 'Пожертвование получено — Ерриг Шоу';
+  const text = greeting + '\n\n' +
+    'Мы получили ваш перевод по реквизитам и зачислили его в счёт пожертвования.\n' +
+    'Номер пожертвования: ' + (donation.number || '') + '\n' +
+    'Сумма: ' + formatRub(donation.amount) + ' ₽\n' +
+    'Направление: ' + campaignTitle(donation.campaignId) + '\n\n' +
+    'Страница пожертвования: ' + baseUrl + '/payment.html?id=' + encodeURIComponent(donation.id) + '\n\n' +
+    'Спасибо за поддержку!\nКоманда «Ерриг Шоу»';
+  return sendResendEmail(email, subject, text).then(function () {
+    return true;
+  }).catch(function (err) {
+    console.error('Письмо о подтверждении перевода не отправлено (' + email + '):', err.message);
+    return false;
+  });
+}
+
 let telegramBusy = false;
 let lastTelegramRun = 0;
 let telegramOffset = 0;
@@ -2117,6 +2143,9 @@ async function handleAdminConfirmDonation(req, res, id) {
   persistDonations();
   notifyTeamAboutDonation(donation);
   maybeNotifyGoal(donation);
+  notifyDonorTransferConfirmed(donation, requestBaseUrl(req)).catch(function (err) {
+    console.error('Письмо о подтверждении перевода:', err && err.message ? err.message : err);
+  });
   return json(res, 200, { ok: true, donation: adminDonationItem(donation) });
 }
 
