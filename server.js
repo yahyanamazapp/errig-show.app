@@ -2063,11 +2063,30 @@ async function handleAdminDeleteNews(req, res, newsId) {
 
 /* ---------- HTTP ---------- */
 
+/* Публичный сайт может работать со статической копии на GitHub Pages:
+   запросы к API идут с домена github.io, а ссылки ведут на него же. */
+const ALLOWED_ORIGINS = ['https://yahyanamazapp.github.io'];
+const ALLOWED_PUBLIC_BASES = ['https://yahyanamazapp.github.io/errig-show.app'];
+
+function applyCors(req, res) {
+  const origin = String(req.headers.origin || '');
+  if (ALLOWED_ORIGINS.indexOf(origin) === -1) return false;
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, X-Admin-Token, X-Donor-Token, X-Public-Base');
+  res.setHeader('Access-Control-Max-Age', '600');
+  res.setHeader('Vary', 'Origin');
+  return true;
+}
+
 let lastRequestBaseUrl = '';
+let lastPublicSiteBaseUrl = '';
 
 function currentBaseUrl() {
   const envUrl = String(process.env.PUBLIC_URL || '').trim();
   if (envUrl) return envUrl.replace(/\/+$/, '');
+  if (lastPublicSiteBaseUrl) return lastPublicSiteBaseUrl;
+  if (meta && typeof meta.publicBase === 'string' && meta.publicBase) return meta.publicBase;
   return lastRequestBaseUrl;
 }
 
@@ -2076,6 +2095,16 @@ function requestBaseUrl(req) {
   if (envUrl) {
     lastRequestBaseUrl = envUrl.replace(/\/+$/, '');
     return lastRequestBaseUrl;
+  }
+  const publicHeader = String(req.headers['x-public-base'] || '').trim().replace(/\/+$/, '');
+  if (publicHeader && ALLOWED_PUBLIC_BASES.indexOf(publicHeader) !== -1) {
+    lastPublicSiteBaseUrl = publicHeader;
+    lastRequestBaseUrl = publicHeader;
+    if (meta && meta.publicBase !== publicHeader) {
+      meta.publicBase = publicHeader;
+      persistMeta();
+    }
+    return publicHeader;
   }
   const protoHeader = req.headers['x-forwarded-proto'];
   const hostHeader = req.headers['x-forwarded-host'];
@@ -3303,6 +3332,7 @@ const STATIC_FILES = {
   '/offer.html': ['offer.html', 'text/html; charset=utf-8'],
   '/privacy.html': ['privacy.html', 'text/html; charset=utf-8'],
   '/legal.js': ['legal.js', 'application/javascript; charset=utf-8'],
+  '/api.js': ['api.js', 'application/javascript; charset=utf-8'],
   '/unsubscribe.html': ['unsubscribe.html', 'text/html; charset=utf-8'],
   '/unsubscribe.js': ['unsubscribe.js', 'application/javascript; charset=utf-8'],
   '/favicon.png': ['favicon.png', 'image/png'],
@@ -3336,6 +3366,13 @@ const server = http.createServer(async function (req, res) {
   try {
     const url = new URL(req.url, 'http://localhost');
     const pathname = url.pathname;
+
+    applyCors(req, res);
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
 
     const ip = clientIp(req);
     const siteLimit = checkRateLimit('site:' + ip, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS);

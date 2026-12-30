@@ -386,7 +386,8 @@
         return '<li><span>' + escapeHtml(e.label) + '</span><span>' + formatMoney(e.amount) + '</span></li>';
       }).join('');
       var docs = (r.documents || []).map(function (doc) {
-        return '<a class="report-doc" href="' + escapeHtml(doc.url) + '" target="_blank" rel="noopener">' +
+        var docUrl = window.errigApiUrl ? window.errigApiUrl(doc.url) : doc.url;
+        return '<a class="report-doc" href="' + escapeHtml(docUrl) + '" target="_blank" rel="noopener">' +
           escapeHtml(doc.name) + ' · ' + escapeHtml(formatFileSize(doc.size)) + '</a>';
       }).join('');
       return '<article class="report-card">' +
@@ -557,8 +558,9 @@
       return;
     }
     var html = next.map(function (n) {
+      var imageUrl = n.imageUrl && window.errigApiUrl ? window.errigApiUrl(n.imageUrl) : n.imageUrl;
       return '<article class="news-card">' +
-        (n.imageUrl ? '<img class="news-image" src="' + escapeHtml(n.imageUrl) + '" alt="" loading="lazy">' : '') +
+        (imageUrl ? '<img class="news-image" src="' + escapeHtml(imageUrl) + '" alt="" loading="lazy">' : '') +
         '<div class="news-body">' +
           '<span class="news-date">' + escapeHtml(formatNewsDate(n.date)) + '</span>' +
           '<h3 class="news-title">' + escapeHtml(n.title) + '</h3>' +
@@ -868,7 +870,7 @@
           return;
         }
         if (data.paymentPageUrl) {
-          window.location.assign(data.paymentPageUrl);
+          window.location.assign(window.errigPageUrl ? window.errigPageUrl(data.paymentPageUrl) : data.paymentPageUrl);
           return;
         }
         setSubmitting(false);

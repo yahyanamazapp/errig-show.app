@@ -203,7 +203,8 @@
         return '<li><span>' + escapeHtml(e.label) + '</span><span>' + formatMoney(e.amount) + '</span></li>';
       }).join('');
       var docs = (r.documents || []).map(function (doc) {
-        return '<a class="report-doc" href="' + escapeHtml(doc.url) + '" target="_blank" rel="noopener">' +
+        var docUrl = window.errigApiUrl ? window.errigApiUrl(doc.url) : doc.url;
+        return '<a class="report-doc" href="' + escapeHtml(docUrl) + '" target="_blank" rel="noopener">' +
           escapeHtml(doc.name) + ' · ' + escapeHtml(formatFileSize(doc.size)) + '</a>';
       }).join('');
       return '<article class="report-card">' +

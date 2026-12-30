@@ -131,7 +131,8 @@
     if (docsBlock && docsWrap) {
       if (docs.length) {
         docsWrap.innerHTML = docs.map(function (doc) {
-          return '<a class="report-doc" href="' + escapeHtml(doc.url) + '" target="_blank" rel="noopener">' +
+          var docUrl = window.errigApiUrl ? window.errigApiUrl(doc.url) : doc.url;
+          return '<a class="report-doc" href="' + escapeHtml(docUrl) + '" target="_blank" rel="noopener">' +
             escapeHtml(doc.name) + ' · ' + escapeHtml(formatFileSize(doc.size)) + '</a>';
         }).join('');
         docsBlock.hidden = false;
