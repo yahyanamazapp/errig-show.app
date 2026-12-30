@@ -3169,6 +3169,111 @@ async function handleAdminAnnounce(req, res) {
   return json(res, 200, { ok: true });
 }
 
+/* ---------- Защита от перегрузки (лимиты по IP) ---------- */
+
+function envPositiveNumber(name, fallback) {
+  const value = Number(process.env[name]);
+  return isFinite(value) && value > 0 ? value : fallback;
+}
+
+const RATE_LIMIT_WINDOW_MS = Math.round(envPositiveNumber('RATE_LIMIT_WINDOW_SEC', 60) * 1000);
+const RATE_LIMIT_MAX = Math.round(envPositiveNumber('RATE_LIMIT_MAX', 150));
+const RATE_LIMIT_PAY_MAX = 10;
+const RATE_LIMIT_PAY_WINDOW_MS = 10 * 60 * 1000;
+const RATE_LIMIT_LOGIN_MAX = 10;
+const RATE_LIMIT_LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_ATTACH_MAX = 20;
+const RATE_LIMIT_ATTACH_WINDOW_MS = 10 * 60 * 1000;
+const RATE_LIMIT_MAX_BUCKETS = 20000;
+
+const rateBuckets = new Map();
+
+function ipv6Prefix64(ip) {
+  const addr = String(ip || '').split('%')[0].toLowerCase();
+  const halves = addr.split('::');
+  let groups;
+  if (halves.length === 2) {
+    const left = halves[0] ? halves[0].split(':') : [];
+    const right = halves[1] ? halves[1].split(':') : [];
+    const zeros = Math.max(0, 8 - left.length - right.length);
+    groups = left.concat(new Array(zeros).fill('0'), right);
+  } else {
+    groups = addr.split(':');
+  }
+  return groups.slice(0, 4).map(function (g) { return g.replace(/^0+(?=.)/, ''); }).join(':') + '::/64';
+}
+
+function clientIp(req) {
+  const forwarded = String(req.headers['x-forwarded-for'] || '');
+  let ip = '';
+  if (forwarded) {
+    const parts = forwarded.split(',').map(function (part) { return part.trim(); }).filter(Boolean);
+    if (parts.length) ip = parts[parts.length - 1];
+  }
+  if (!ip) ip = String((req.socket && req.socket.remoteAddress) || '');
+  if (ip.indexOf('::ffff:') === 0) ip = ip.slice(7);
+  if (ip.indexOf(':') !== -1) return ipv6Prefix64(ip);
+  return ip || 'unknown';
+}
+
+function pruneRateBuckets() {
+  const now = Date.now();
+  rateBuckets.forEach(function (entry, key) {
+    if (!entry || entry.resetAt <= now) rateBuckets.delete(key);
+  });
+  while (rateBuckets.size > RATE_LIMIT_MAX_BUCKETS) {
+    const firstKey = rateBuckets.keys().next().value;
+    if (firstKey === undefined) break;
+    rateBuckets.delete(firstKey);
+  }
+}
+
+function checkRateLimit(key, max, windowMs) {
+  const now = Date.now();
+  let entry = rateBuckets.get(key);
+  if (!entry || entry.resetAt <= now) {
+    if (!entry && rateBuckets.size >= RATE_LIMIT_MAX_BUCKETS) pruneRateBuckets();
+    entry = { count: 0, resetAt: now + windowMs };
+    rateBuckets.set(key, entry);
+  }
+  entry.count += 1;
+  return {
+    allowed: entry.count <= max,
+    retryAfter: Math.max(1, Math.ceil((entry.resetAt - now) / 1000))
+  };
+}
+
+const rateBucketsTimer = setInterval(pruneRateBuckets, 60 * 1000);
+if (rateBucketsTimer.unref) rateBucketsTimer.unref();
+
+function sendRateLimited(res, pathname, retryAfter) {
+  const seconds = Math.max(1, Math.ceil(Number(retryAfter) || 1));
+  const headers = {
+    'Retry-After': String(seconds),
+    'Cache-Control': 'no-store'
+  };
+  if (String(pathname || '').indexOf('/api/') === 0) {
+    const body = JSON.stringify({ error: 'Слишком много запросов. Попробуйте через ' + seconds + ' с.', code: 'RATE_LIMITED' });
+    res.writeHead(429, Object.assign({
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Length': Buffer.byteLength(body)
+    }, headers));
+    res.end(body);
+    return;
+  }
+  const body = '<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>Слишком много запросов — Ерриг Шоу</title>' +
+    '<style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;background:#0b0b0b;color:#ffffff;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;text-align:center}' +
+    'h1{font-size:24px;margin:0 0 10px}p{margin:0;color:#b9b9b9;font-size:15px;line-height:1.5}</style></head>' +
+    '<body><main><h1>Слишком много запросов</h1><p>Попробуйте открыть сайт через ' + seconds + ' с.</p></main></body></html>';
+  res.writeHead(429, Object.assign({
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body)
+  }, headers));
+  res.end(body);
+}
+
 /* ---------- Статика и маршрутизация ---------- */
 
 const STATIC_FILES = {
@@ -3231,6 +3336,22 @@ const server = http.createServer(async function (req, res) {
   try {
     const url = new URL(req.url, 'http://localhost');
     const pathname = url.pathname;
+
+    const ip = clientIp(req);
+    const siteLimit = checkRateLimit('site:' + ip, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS);
+    if (!siteLimit.allowed) return sendRateLimited(res, pathname, siteLimit.retryAfter);
+    if (req.method === 'POST') {
+      let strictLimit = null;
+      if (pathname === '/api/donations') {
+        strictLimit = checkRateLimit('pay:' + ip, RATE_LIMIT_PAY_MAX, RATE_LIMIT_PAY_WINDOW_MS);
+      } else if (pathname === '/api/admin/login') {
+        strictLimit = checkRateLimit('login:' + ip, RATE_LIMIT_LOGIN_MAX, RATE_LIMIT_LOGIN_WINDOW_MS);
+      } else if (pathname === '/api/cabinet/attach') {
+        strictLimit = checkRateLimit('attach:' + ip, RATE_LIMIT_ATTACH_MAX, RATE_LIMIT_ATTACH_WINDOW_MS);
+      }
+      if (strictLimit && !strictLimit.allowed) return sendRateLimited(res, pathname, strictLimit.retryAfter);
+    }
+
     requestBaseUrl(req);
 
     if (req.method === 'GET' && STATIC_FILES[pathname]) {
@@ -3397,6 +3518,12 @@ const server = http.createServer(async function (req, res) {
     if (!res.headersSent) json(res, 500, { error: 'Внутренняя ошибка сервера' });
   }
 });
+
+/* Ограничения времени ожидания: медленные соединения не должны занимать сервер. */
+server.headersTimeout = 20 * 1000;
+server.requestTimeout = 120 * 1000;
+server.keepAliveTimeout = 65 * 1000;
+server.maxHeadersCount = 100;
 
 /* Раз в 15 минут проверяем подписки и обновления Telegram-бота, даже без запросов. */
 const subscriptionsTimer = setInterval(function () {
