@@ -3382,6 +3382,10 @@ body {
   width: 100%;
 }
 
+.campaign-calendar-btn {
+  width: 100%;
+}
+
 .campaign-donate-btn[aria-disabled="true"] {
   opacity: 0.55;
   cursor: default;

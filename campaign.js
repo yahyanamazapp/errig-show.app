@@ -129,6 +129,107 @@
     return Boolean(c.endsAt) && todayIsoDate() > String(c.endsAt);
   }
 
+  function validEndsAt(value) {
+    var raw = String(value || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
+    var d = new Date(raw + 'T00:00:00Z');
+    return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === raw;
+  }
+
+  function nextIsoDate(isoDate) {
+    var d = new Date(isoDate + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function utf8Bytes(text) {
+    try {
+      if (typeof TextEncoder === 'function') return new TextEncoder().encode(text).length;
+    } catch (e) {
+      /* ниже — подсчёт через encodeURIComponent */
+    }
+    return encodeURIComponent(text).replace(/%[0-9A-F]{2}/g, 'x').length;
+  }
+
+  function icsEscape(text) {
+    return String(text || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/\r\n|\r|\n/g, '\\n')
+      .replace(/;/g, '\\;')
+      .replace(/,/g, '\\,');
+  }
+
+  function icsFold(line) {
+    var parts = [];
+    var current = '';
+    var bytes = 0;
+    var chars = Array.from(String(line));
+    for (var i = 0; i < chars.length; i++) {
+      var ch = chars[i];
+      var size = utf8Bytes(ch);
+      var limit = parts.length ? 74 : 75;
+      if (current && bytes + size > limit) {
+        parts.push(current);
+        current = ' ' + ch;
+        bytes = 1 + size;
+      } else {
+        current += ch;
+        bytes += size;
+      }
+    }
+    parts.push(current);
+    return parts.join('\r\n');
+  }
+
+  function campaignPageUrl(c) {
+    try {
+      return new URL('campaign.html?id=' + encodeURIComponent(c.id), window.location.href).href;
+    } catch (e) {
+      return 'campaign.html?id=' + encodeURIComponent(c.id);
+    }
+  }
+
+  function buildCampaignIcs(c) {
+    var url = campaignPageUrl(c);
+    var endDate = String(c.endsAt);
+    var stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+    var description = (c.description ? c.description + '\n\n' : '') + 'Страница сбора: ' + url;
+    var lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Errig Show//Support Platform//RU',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'BEGIN:VEVENT',
+      'UID:' + icsEscape('campaign-' + c.id + '-' + endDate) + '@errig-show',
+      'DTSTAMP:' + stamp,
+      'DTSTART;VALUE=DATE:' + endDate.replace(/-/g, ''),
+      'DTEND;VALUE=DATE:' + nextIsoDate(endDate).replace(/-/g, ''),
+      'SUMMARY:' + icsEscape('Завершение сбора «' + (c.title || 'Сбор') + '»'),
+      'DESCRIPTION:' + icsEscape(description),
+      'URL:' + url,
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ];
+    return lines.map(icsFold).join('\r\n') + '\r\n';
+  }
+
+  function downloadCampaignIcs() {
+    if (!current || !validEndsAt(current.endsAt) || isCampaignCompleted(current)) return;
+    var button = $('campCalendarBtn');
+    var blob = new Blob([buildCampaignIcs(current)], { type: 'text/calendar;charset=utf-8' });
+    var objectUrl = URL.createObjectURL(blob);
+    var safeId = String(current.id || 'campaign').replace(/[^a-zA-Z0-9_-]/g, '') || 'campaign';
+    var link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = 'zavershenie-sbora-' + safeId + '.ics';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 1000);
+    if (button) shareFeedback(button, 'Файл скачан');
+  }
+
   function renderMain(c) {
     var s = campaignStats(c);
     var done = isCampaignCompleted(c);
@@ -164,6 +265,8 @@
         donateBtn.removeAttribute('aria-disabled');
       }
     }
+    var calBtn = $('campCalendarBtn');
+    if (calBtn) calBtn.hidden = done || !validEndsAt(c.endsAt);
   }
 
   function renderOtherCampaigns(c) {
@@ -397,6 +500,8 @@
     loadInitial();
     var shareBtn = $('campShareBtn');
     if (shareBtn) shareBtn.addEventListener('click', shareCampaign);
+    var calendarBtn = $('campCalendarBtn');
+    if (calendarBtn) calendarBtn.addEventListener('click', downloadCampaignIcs);
     window.addEventListener('pageshow', function (e) {
       if (e.persisted) refreshLive();
     });
