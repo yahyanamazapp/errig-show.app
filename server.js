@@ -2066,7 +2066,10 @@ async function handleAdminDeleteNews(req, res, newsId) {
 /* Публичный сайт может работать со статической копии на GitHub Pages:
    запросы к API идут с домена github.io, а ссылки ведут на него же. */
 const ALLOWED_ORIGINS = ['https://yahyanamazapp.github.io'];
-const ALLOWED_PUBLIC_BASES = ['https://yahyanamazapp.github.io/errig-show.app'];
+const ALLOWED_PUBLIC_BASES = [
+  'https://yahyanamazapp.github.io/errig-show.app',
+  'https://podderzhka.xn----etbfm6aia2a7b.xn--p1ai'
+];
 
 function applyCors(req, res) {
   const origin = String(req.headers.origin || '');
