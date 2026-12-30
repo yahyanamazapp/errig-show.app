@@ -4485,3 +4485,116 @@ body.modal-open .to-top {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+
+/* Партнёры */
+
+.partners-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+@media (min-width: 700px) {
+  .partners-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1060px) {
+  .partners-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.partner-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.partner-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.partner-mark {
+  width: 54px;
+  height: 54px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.partner-mark svg {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+
+.partner-head {
+  min-width: 0;
+}
+
+.partner-name {
+  font-size: 1.08rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.partner-kind {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.partner-note {
+  flex: 1;
+  color: var(--muted);
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.partner-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--pill);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.partner-link svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.partner-link:hover,
+.partner-link:focus-visible {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
