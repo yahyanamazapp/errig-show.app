@@ -959,12 +959,14 @@ let subscriptionsBusy = false;
 let lastSubscriptionsRun = 0;
 let lastRemindersRun = 0;
 let lastCampaignEndRun = 0;
+let lastCampaignReminderRun = 0;
 let lastMonthlyReportRun = 0;
 
 function processDueSubscriptions() {
   if (subscriptionsBusy) return;
   processSubscriptionReminders();
   processCampaignEndNotices();
+  processCampaignEndingReminders();
   processMonthlyTeamReport();
   if (!providerConfigured()) return;
   const now = Date.now();
@@ -1483,6 +1485,49 @@ function processCampaignEndNotices() {
       (base ? '\n\nПосмотреть сбор: ' + base + '/campaign.html?id=' + encodeURIComponent(c.id) : '');
     notifySubscribers('campaigns', subject, text).catch(function (err) {
       console.error('Рассылка о завершении сбора:', err.message);
+    });
+  });
+  if (changed) persistMeta();
+}
+
+function processCampaignEndingReminders() {
+  const now = Date.now();
+  if (now - lastCampaignReminderRun < 30000) return;
+  lastCampaignReminderRun = now;
+  const today = todayDateString();
+  const todayMs = Date.parse(today + 'T00:00:00Z');
+  const upcoming = campaigns.filter(function (c) {
+    if (!isVisibleCampaign(c) || !c.endsAt || isCampaignCompleted(c)) return false;
+    const endMs = Date.parse(c.endsAt + 'T00:00:00Z');
+    if (!isFinite(endMs)) return false;
+    const daysLeft = Math.round((endMs - todayMs) / (24 * 60 * 60 * 1000));
+    return daysLeft === 3;
+  });
+  if (!upcoming.length) return;
+  if (!meta.campaignReminderNotified || typeof meta.campaignReminderNotified !== 'object') meta.campaignReminderNotified = {};
+  const allStats = campaignStatsAll();
+  const hasEmail = Boolean(String(process.env.RESEND_API_KEY || '').trim());
+  const hasTelegram = Boolean(getTelegramToken());
+  const base = currentBaseUrl();
+  let changed = false;
+  upcoming.forEach(function (c) {
+    if (meta.campaignReminderNotified[c.id] === c.endsAt) return;
+    meta.campaignReminderNotified[c.id] = c.endsAt;
+    changed = true;
+    if (!hasEmail && !hasTelegram) {
+      console.log('Напоминание о скором завершении сбора не отправлено (каналы не настроены): ' + c.id);
+      return;
+    }
+    const stats = allStats[c.id] || { raised: Number(c.raised) || 0, donors: Number(c.donors) || 0 };
+    const goal = Number(c.goal) || 0;
+    const pct = goal > 0 ? Math.min(100, Math.round((stats.raised / goal) * 100)) : 0;
+    const subject = 'До завершения сбора «' + c.title + '» осталось 3 дн.';
+    const text = 'До завершения сбора «' + c.title + '» осталось 3 дн.\n' +
+      'Собрано: ' + formatRub(stats.raised) + ' ₽ из ' + formatRub(goal) + ' ₽ (' + pct + '%).\n' +
+      'Поддержите сбор, пока он не завершён!' +
+      (base ? '\n\nПосмотреть сбор: ' + base + '/campaign.html?id=' + encodeURIComponent(c.id) : '');
+    notifySubscribers('campaigns', subject, text).catch(function (err) {
+      console.error('Рассылка о скором завершении сбора:', err.message);
     });
   });
   if (changed) persistMeta();
